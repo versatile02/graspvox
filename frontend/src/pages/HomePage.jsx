@@ -169,6 +169,19 @@ export function HomePage() {
           })}
         </div>
       </section>
+
+      {/* Subtle 1-Line Footer */}
+      <footer className="pt-6 border-t border-[#E4E9E5] dark:border-[#222C26] text-xs text-[#526056] dark:text-[#96A59B] flex items-center justify-between">
+        <span>
+          Built with care by Arham ·{' '}
+          <Link
+            to="/contact"
+            className="font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
+          >
+            About & Contact
+          </Link>
+        </span>
+      </footer>
     </div>
   );
 }

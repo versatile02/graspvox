@@ -11,6 +11,7 @@ import {
   Sun,
   Moon,
   LogIn,
+  Info,
   X,
 } from 'lucide-react';
 import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
@@ -171,6 +172,24 @@ export function Sidebar({
             rail ? 'p-2 space-y-2' : 'p-3 space-y-2'
           }`}
         >
+          <NavLink
+            to="/contact"
+            onClick={() => mobile && onCloseMobile()}
+            title="About & Contact"
+            className={({ isActive }) =>
+              `flex items-center ${
+                rail ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+              } min-h-[38px] rounded-lg text-xs font-medium transition-colors ${
+                isActive
+                  ? 'bg-white dark:bg-[#1B241F] text-[#15803D] dark:text-[#34D399]'
+                  : 'text-[#526056] dark:text-[#96A59B] hover:bg-white/60 dark:hover:bg-[#1B241F]/60 hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
+              }`
+            }
+          >
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            {!rail && <span className="truncate">About & Contact</span>}
+          </NavLink>
+
           <div className={`flex ${rail ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
             <button
               type="button"

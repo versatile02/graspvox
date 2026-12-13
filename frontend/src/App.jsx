@@ -8,6 +8,7 @@ import { SkillStudyPage } from './pages/SkillStudyPage.jsx';
 import { CustomPrepPage } from './pages/CustomPrepPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { SimulatorPage } from './pages/SimulatorPage.jsx';
+import { ContactPage } from './pages/ContactPage.jsx';
 
 export function App() {
   return (
@@ -22,6 +23,7 @@ export function App() {
             <Route path="/custom-prep" element={<CustomPrepPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/simulator" element={<SimulatorPage />} />
+            <Route path="/contact" element={<ContactPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
