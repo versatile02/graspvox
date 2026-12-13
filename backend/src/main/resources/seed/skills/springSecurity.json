@@ -1,0 +1,519 @@
+{
+  "id": "spring-security-jwt",
+  "slug": "spring-security-jwt",
+  "name": "Spring Security & JWT Auth",
+  "paths": [
+    "java-full-stack",
+    "backend"
+  ],
+  "orderIndex": 5,
+  "description": "SecurityFilterChain architecture, Authentication vs Authorization, BCrypt salting, Stateless JWT & Refresh tokens, OncePerRequestFilter, CORS/CSRF, RBAC, and Google OAuth2 ID Token verification.",
+  "topics": [
+    {
+      "id": "sec-filter-chain",
+      "orderIndex": 1,
+      "title": "Spring Security FilterChain & DelegatingFilterProxy Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Every request hits Tomcat's Servlet Filter Chain BEFORE reaching Spring's `DispatcherServlet` or Controllers. Spring hooks into Tomcat via `DelegatingFilterProxy` -> `FilterChainProxy` -> your configured `SecurityFilterChain` (ordered filters: CORS -> CSRF/Headers -> `JwtAuthenticationFilter` -> `ExceptionTranslationFilter` -> `AuthorizationFilter`). For stateless REST APIs, configure `SessionCreationPolicy.STATELESS` so Spring creates zero `JSESSIONID` HTTP sessions in server RAM! Production pitfall: registering your `@Component JwtFilter` as a Spring bean ALSO causes Servlet Boot to auto-register it TWICE (once inside `SecurityFilterChain` and once outside on permitted paths!) unless carefully guarded or extending `OncePerRequestFilter`.",
+      "codeSnippet": "@Bean\nSecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {\n    return http\n        .csrf(AbstractHttpConfigurer::disable)\n        .cors(Customizer.withDefaults())\n        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))\n        .authorizeHttpRequests(auth -> auth\n            .requestMatchers(\"/api/auth/**\", \"/api/health\").permitAll()\n            .anyRequest().authenticated())\n        .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)\n        .build();\n}",
+      "spokenScript": "Spring Security protects applications at the Servlet Filter layer before DispatcherServlet ever invokes a controller. Request flow passes through DelegatingFilterProxy into FilterChainProxy and our ordered SecurityFilterChain. For JWT-backed REST APIs, I set SessionCreationPolicy.STATELESS so zero sessions live in server memory—making horizontal scaling effortless—and plug a custom OncePerRequestFilter before UsernamePasswordAuthenticationFilter to authenticate Bearer tokens.",
+      "crossQuestions": [
+        {
+          "q": "What happens if you inject a `@Component` Filter into `.addFilterBefore()`—how does Spring Boot register it?",
+          "a": "Spring Boot auto-registers any `@Component` Servlet `Filter` on the root container AND inside `SecurityFilterChain`. Extending `OncePerRequestFilter` prevents double execution cleanly, or construct with `new` / `FilterRegistrationBean.setEnabled(false)`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why disable `httpBasic` and form login in SPA REST backends?",
+          "a": "Browsers pop ugly native Basic Auth dialogs on `401` if `WWW-Authenticate: Basic` is sent; return clean `401` JSON instead via `AuthenticationEntryPoint`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does `SecurityContextHolder` know the logged-in user inside deep Service methods?",
+          "a": "It stores the `Authentication` object inside a per-request `ThreadLocal`, cleared automatically by `SecurityContextHolderFilter` when the request exits.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-authn-vs-authz",
+      "orderIndex": 2,
+      "title": "Authentication (401) vs Authorization (403) & Exception EntryPoints",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**Authentication** verifies identity (\"Who are you?\" via `AuthenticationManager`, `UserDetailsService`, and `PasswordEncoder`). Failure returns **HTTP 401 Unauthorized** via `AuthenticationEntryPoint`. **Authorization** verifies permissions (\"Are you allowed to call DELETE /admin/skills?\" via roles/authorities). Authenticated users failing permission checks receive **HTTP 403 Forbidden** via `AccessDeniedHandler`. Production pitfall: Spring Security defaults unauthenticated responses to empty 403/blank pages on certain configs—always register a custom `AuthenticationEntryPoint` returning consistent JSON `401`!",
+      "codeSnippet": ".exceptionHandling(ex -> ex\n    .authenticationEntryPoint((req, res, e) -> writeJsonError(res, 401, \"Sign in required\"))\n    .accessDeniedHandler((req, res, e) -> writeJsonError(res, 403, \"Insufficient permissions\"))\n)",
+      "spokenScript": "Authentication proves who the caller is—checking passwords or signed JWTs—and rejects missing or invalid credentials with 401 Unauthorized. Authorization checks whether that authenticated identity holds the roles or resource ownership needed for the endpoint, returning 403 Forbidden when denied. I wire explicit AuthenticationEntryPoint and AccessDeniedHandler lambdas in SecurityConfig so the React client always gets clean structured JSON errors rather than blank HTML.",
+      "crossQuestions": [
+        {
+          "q": "Why does Spring Security distinguish `AuthenticationEntryPoint` vs `AccessDeniedHandler`?",
+          "a": "EntryPoint handles anonymous/unauthenticated callers (401); AccessDeniedHandler handles already-authenticated callers lacking required role/authority (403).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `AuthenticationManager` vs `DaoAuthenticationProvider`?",
+          "a": "ProviderManager (`AuthenticationManager`) delegates to matching `AuthenticationProvider`s—`DaoAuthenticationProvider` loads user via `UserDetailsService` and verifies password via `PasswordEncoder`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you guard against account enumeration on `POST /api/auth/login`?",
+          "a": "Always return the identical generic `\"Invalid email or password\"` message for both unknown email and wrong password!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-bcrypt-hashing",
+      "orderIndex": 3,
+      "title": "Password Hashing: Why BCrypt & Per-User Random Salting",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Passwords are **hashed one-way**, NEVER encrypted (encrypted data can be decrypted if the key leaks) and NEVER stored with fast `SHA-256` (GPUs brute-force billions of SHA-256 guesses/sec and Rainbow Tables crack unsalted hashes instantly!). `BCryptPasswordEncoder(10–12)` embeds a unique 128-bit random **salt** right inside the `$2a$10$...` output string (so two identical `\"password123\"` users produce completely different hashes!) and runs intentional CPU cost (`2^10` iterations) to slow attackers down. Production pitfall: BCrypt truncates passwords silently past **72 bytes** and CPU-starves if cost factor is cranked to 15+ under concurrent logins!",
+      "codeSnippet": "@Bean\npublic PasswordEncoder passwordEncoder() {\n    return new BCryptPasswordEncoder(10); // ~70-100ms per login -> sweet spot UX vs brute-force defense\n}\n// Notice BCrypt output contains version + cost + 22-char salt + hash in ONE string!",
+      "spokenScript": "We never encrypt passwords reversibly or hash them with fast algorithms like SHA-256, which GPUs crack at billions of attempts per second. Instead, I use BCryptPasswordEncoder: it automatically generates a random salt per password—defeating precomputed rainbow tables—and enforces an adaptive work factor like 10 rounds so brute-forcing remains prohibitively slow without hurting legitimate login latency.",
+      "crossQuestions": [
+        {
+          "q": "If BCrypt generates a DIFFERENT random salt on every call, how does `encoder.matches(raw, hash)` work at login?",
+          "a": "BCrypt embeds the exact 128-bit salt inside the first 29 characters of the stored `$2a$10$<salt><digest>` string, re-extracting that salt during verification.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if you increase BCrypt strength from 10 to 13 later?",
+          "a": "Older `$2a$10$...` hashes STILL verify seamlessly because the cost factor is stored inside each user's existing hash!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What newer memory-hard password hash beats BCrypt against ASIC/GPU cracking?",
+          "a": "Argon2id (`Argon2PasswordEncoder`), which requires significant RAM per hash attempt.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-jwt-structure",
+      "orderIndex": 4,
+      "title": "Stateless JWT Structure (Header, Payload, Signature) & Signing Security",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "A JWS JWT has 3 Base64Url segments separated by dots: `Header.Payload.Signature`. Header declares algorithm (`HS256` or `RS256`); Payload stores claims (`sub` = userId, `iat`, `exp`, `email`); Signature guarantees **integrity/authenticity** (`HMAC-SHA256(base64(header) + \".\" + base64(payload), SECRET)`). **CRUCIAL RULE:** Payload is Base64Url-encoded, **NOT encrypted**! Anyone holding the JWT can decode Payload in 1 millisecond using `atob()`—never put secrets, passwords, or PII inside JWT claims! Production pitfall: using weak secrets (`\"secret123\"`) lets tools brute-force HMAC offline, and legacy parsers trusting `alg: \"none\"` forged tokens—modern `JJWT 0.12` enforces explicit signing keys via `verifyWith(signingKey)`!",
+      "codeSnippet": "String token = Jwts.builder()\n    .subject(user.getId().toString())\n    .claim(\"email\", user.getEmail())\n    .issuedAt(new Date())\n    .expiration(new Date(System.currentTimeMillis() + expirationMs))\n    .signWith(signingKey) // 256-bit HMAC key minimum!\n    .compact();",
+      "spokenScript": "A JWT carries three Base64Url parts: Header, Payload, and cryptographic Signature. The signature prevents anyone from forging or altering claims like userId or expiration without the server's 256-bit signing secret. However, standard JWS payloads are merely encoded rather than encrypted, so anyone can read them—meaning sensitive secrets never belong inside claims. We verify tokens via JJWT with explicit key verification to reject unsigned or tampered payloads immediately.",
+      "crossQuestions": [
+        {
+          "q": "Symmetric `HS256` vs Asymmetric `RS256` JWT signing?",
+          "a": "HS256 shares one secret key (great for single backend auth service); RS256 signs with a Private Key on Auth Service while multiple microservices verify safely using the Public Key (JWKS).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why hash short dev `JWT_SECRET` strings with SHA-256 when initializing `SecretKey`?",
+          "a": "HMAC-SHA256 strictly demands >= 256 bits (32 bytes) per RFC 7518; hashing guarantees valid key length cleanly in JJWT 0.12.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if client browser clock is 10 minutes behind server clock?",
+          "a": "Signature verification only checks `exp`/`iat` against the **server** clock, or allow tiny `clockSkewSeconds(30)` in distributed clusters.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-access-refresh-revocation",
+      "orderIndex": 5,
+      "title": "Access vs Refresh Tokens & How to Revoke Compromised JWTs",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Because stateless JWTs cannot simply be \"deleted\" on the server before `exp`, shipping a 30-day access JWT means a stolen token stays valid for 30 days! Production fix: pair short-lived **Access Tokens** (`5–15 min` sent in `Authorization: Bearer`) with long-lived stateful **Refresh Tokens** (`7–30 days`, opaque random ID stored hashed in PostgreSQL/Redis inside an `HttpOnly; Secure; SameSite=Strict` cookie). For instant logout/password-change revocation of even 15-min Access Tokens, maintain a `tokenVersion` int on `users` or a small Redis blocklist (`jti` TTL = remaining token lifetime)! Production pitfall: Refresh Token Rotation without theft detection leaves stolen refresh tokens usable silently.",
+      "codeSnippet": "// Access JWT (15m stateless) + Refresh Token (DB/Redis opaque token)\n// Instant revocation check pattern:\n// Integer currentVer = redisOrCache.get(\"user:ver:\" + userId);\n// if (!claimVer.equals(currentVer)) throw new UnauthorizedException(\"Session revoked\");",
+      "spokenScript": "Pure stateless JWTs trade instant logout revocation for zero DB hits. In production systems requiring immediate revocation on logout or password reset, I pair short 15-minute Access Tokens with stateful Refresh Tokens persisted in PostgreSQL or Redis—rotating refresh tokens on every use and storing them in HttpOnly cookies. For emergency access-token revocation, we check a lightweight Redis blocklist keyed by JWT jti or bump a user tokenVersion cached in Redis.",
+      "crossQuestions": [
+        {
+          "q": "Where is the safest place for a React SPA to store Access/Refresh tokens against XSS?",
+          "a": "Store Refresh Token in `HttpOnly; Secure; SameSite` cookie (unreadable by JS!) and keep short-lived Access Token in JS memory (or accept `localStorage` tradeoff ONLY with strict CSP & zero XSS).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Refresh Token Reuse Detection?",
+          "a": "When rotating refresh token R1 -> R2, mark R1 used; if an attacker replays R1 later, immediately revoke the entire user token family!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why shouldn't Redis JWT blocklist grow unboundedly forever?",
+          "a": "Give each blocked `jti` key an `EXPIRE` TTL equal strictly to the token's remaining expiration seconds.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-onceperrequestfilter",
+      "orderIndex": 6,
+      "title": "Implementing JwtAuthenticationFilter (OncePerRequestFilter) Safely",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Your JWT filter extends `OncePerRequestFilter` so it runs cleanly once per HTTP request. Steps: (1) Read `Authorization` header; if missing or not `Bearer `, call `filterChain.doFilter(req, res)` immediately (letting public routes pass or secured routes hit `AuthenticationEntryPoint` cleanly!); (2) Validate JWT signature & expiry; (3) Load `UserDetails` (or reconstruct lightweight `UserPrincipal` from trusted claims); (4) Populate `SecurityContextHolder.getContext().setAuthentication(...)`; (5) Always continue `filterChain.doFilter`. Production pitfall: throwing uncaught exceptions inside `doFilterInternal` skips `@RestControllerAdvice` and produces ugly 500 errors—catch invalid/expired token errors cleanly, clear `SecurityContextHolder`, and let `filterChain` trigger `401 EntryPoint`!",
+      "codeSnippet": "@Override\nprotected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)\n        throws ServletException, IOException {\n    String header = req.getHeader(\"Authorization\");\n    if (header != null && header.startsWith(\"Bearer \")) {\n        String token = header.substring(7).trim();\n        if (jwtUtil.isTokenValid(token) && SecurityContextHolder.getContext().getAuthentication() == null) {\n            UserDetails user = userDetailsService.loadUserByUsername(jwtUtil.extractEmail(token));\n            var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());\n            SecurityContextHolder.getContext().setAuthentication(auth);\n        }\n    }\n    chain.doFilter(req, res);\n}",
+      "spokenScript": "My JwtAuthenticationFilter extends OncePerRequestFilter to parse incoming Bearer headers cleanly. If no Bearer header is present, it simply delegates down the chain so permitAll endpoints proceed while protected routes trigger our 401 JSON AuthenticationEntryPoint. When a valid non-expired JWT is present, it loads the UserPrincipal and binds an authenticated UsernamePasswordAuthenticationToken with WebAuthenticationDetails into SecurityContextHolder.",
+      "crossQuestions": [
+        {
+          "q": "Can you avoid hitting PostgreSQL `userDetailsService.loadUserByUsername()` on EVERY single JWT request?",
+          "a": "Yes! Store `userId`, `email`, and `roles` inside signed JWT claims and build `UserPrincipal` directly from claims (hitting DB/Redis only if revocation/ban check is enabled).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why check `SecurityContextHolder.getContext().getAuthentication() == null`?",
+          "a": "Follows Spring Security convention so upstream auth filters (like mock tests or mutual TLS) aren't overwritten accidentally.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if you pass `new UsernamePasswordAuthenticationToken(user, null)` (2 args) instead of 3 args with authorities?",
+          "a": "The 2-argument constructor marks `authenticated = false`! Always pass the 3-argument constructor including `authorities` (e.g. `List.of()`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-cors-preflight",
+      "orderIndex": 7,
+      "title": "CORS Preflight (OPTIONS) & Cross-Origin SPA Integration",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Browsers enforce the **Same-Origin Policy** (`scheme + host + port`): `https://graspvox.vercel.app` calling `https://graspvox-api.onrender.com` is cross-origin! Before sending JSON `POST` or any request carrying custom `Authorization` headers, the browser automatically fires a **Preflight `OPTIONS`** request WITHOUT your JWT! If Spring Security blocks unauthenticated `OPTIONS` or omits CORS headers (`Access-Control-Allow-Origin`), the browser blocks the real request completely! Production pitfall: setting `allowedOrigins(\"*\")` together with `allowCredentials(true)` throws an illegal startup error—list exact allowed origins from `CORS_ALLOWED_ORIGINS` env var and permit `HttpMethod.OPTIONS`!",
+      "codeSnippet": ".authorizeHttpRequests(auth -> auth\n    .requestMatchers(HttpMethod.OPTIONS, \"/**\").permitAll() // Allow browser CORS preflight!\n    ...)\n// Inside CorsConfiguration: setAllowedOrigins(List.of(\"http://localhost:5173\", \"https://graspvox.vercel.app\"))",
+      "spokenScript": "CORS is a browser security enforcement when our React frontend on Vercel calls our Spring Boot API on another domain. Because requests carrying Authorization headers or JSON payloads are non-simple, browsers first send an unauthenticated OPTIONS preflight check. That is why CORS must be wired directly into SecurityConfig via .cors() alongside allowing OPTIONS preflight—and in production we whitelist exact frontend domains rather than insecure wildcards.",
+      "crossQuestions": [
+        {
+          "q": "Does CORS protect your backend against `curl` or Postman attacks?",
+          "a": "No! Only browsers enforce CORS; `curl` and attackers ignore `Access-Control-Allow-Origin` completely—never treat CORS as authentication!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why can `@CrossOrigin` on a single Controller fail when Spring Security is enabled?",
+          "a": "Spring Security filters reject unauthenticated `OPTIONS` requests BEFORE reaching `@CrossOrigin` MVC interceptors unless `.cors(Customizer.withDefaults())` sits inside `SecurityFilterChain`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `Access-Control-Max-Age` do?",
+          "a": "Caches browser preflight `OPTIONS` approval for N seconds (e.g. 3600s) so repeated API calls skip redundant `OPTIONS` round trips.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-csrf-xss",
+      "orderIndex": 8,
+      "title": "CSRF vs XSS Explained Simply (Why Disable CSRF for Bearer JWTs)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**CSRF (Cross-Site Request Forgery)** tricks a victim's browser into firing an unwanted state-changing request from `evil.com` to `bank.com`, exploiting the fact that browsers **automatically attach session cookies** (`JSESSIONID`) on every request! When using `Authorization: Bearer <jwt>` read manually by JavaScript (NOT auto-sent cookies), `evil.com` CANNOT read your `localStorage` or attach the `Authorization` header—so CSRF is safely disabled! **XSS (Cross-Site Scripting)** injects malicious JS onto YOUR site (e.g. via `dangerouslySetInnerHTML`), which CAN read `localStorage`! Production pitfall: using `HttpOnly` auth cookies WITHOUT CSRF tokens re-exposes CSRF—add `SameSite=Lax/Strict` + Spring `CookieCsrfTokenRepository` whenever auth lives in cookies!",
+      "codeSnippet": "// SAFE only when JWT rides in Authorization Bearer header (NOT auto-sent cookie!):\n.csrf(AbstractHttpConfigurer::disable)\n// React escapes {text} automatically -> NEVER pass untrusted user/AI input into dangerouslySetInnerHTML!",
+      "spokenScript": "CSRF exploits browsers automatically attaching authentication cookies to cross-site requests, allowing a malicious page to trigger transfers on an open session. When our REST API uses explicit Authorization Bearer headers instead of ambient cookies, third-party origins cannot attach that header, making disabling CSRF safe for stateless APIs. Meanwhile, to defend against XSS—which steals tokens via injected scripts—we strictly rely on React's automatic JSX escaping and avoid dangerouslySetInnerHTML.",
+      "crossQuestions": [
+        {
+          "q": "If our API switches JWT storage into an `HttpOnly` cookie, MUST we re-enable CSRF?",
+          "a": "YES! Because browsers attach `HttpOnly` cookies automatically on cross-origin form/fetch submits—enable `SameSite=Lax/Strict` and CSRF protection.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Content Security Policy (`Content-Security-Policy`) mitigate XSS?",
+          "a": "Restricts which script sources browsers may execute, blocking inline injected `<script>` tags even if markup leaks.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why set `SameSite=Lax` vs `SameSite=Strict` on session cookies?",
+          "a": "`Strict` blocks sending cookies even when clicking an email link into your app; `Lax` allows safe top-level GET navigations while blocking cross-site POSTs.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-rbac-method-security",
+      "orderIndex": 9,
+      "title": "Role-Based Access (@PreAuthorize) & IDOR Prevention",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Secure URLs coarsely in `SecurityFilterChain` (`.requestMatchers(\"/api/admin/**\").hasRole(\"ADMIN\")`) AND enforce fine-grained checks via `@EnableMethodSecurity` + `@PreAuthorize(\"hasRole('ADMIN')\")` or ownership predicates. Most overlooked web vulnerability (**OWASP #1 — Broken Object Level Authorization / IDOR**): trusting `GET /api/progress?userId=123` lets any logged-in user view/overwrite anyone else's data just by changing `123`! Always read identity strictly from `@AuthenticationPrincipal UserPrincipal principal` extracted from the verified JWT! Production pitfall: mixing `\"ADMIN\"` vs `\"ROLE_ADMIN\"`—`hasRole(\"ADMIN\")` automatically prepends `\"ROLE_\"`, whereas `hasAuthority(\"ROLE_ADMIN\")` expects the exact string!",
+      "codeSnippet": "// NEVER trust userId from request body or path! Extract strictly from verified JWT Principal:\n@GetMapping(\"/dashboard\")\npublic DashboardResponse dashboard(@AuthenticationPrincipal UserPrincipal principal) {\n    return progressService.buildDashboard(principal.getUserId());\n}",
+      "spokenScript": "For endpoint security, I pair URL-level rules in SecurityFilterChain with @EnableMethodSecurity and @PreAuthorize annotations for role checks. Above all, to prevent OWASP's top vulnerability—IDOR or Broken Object Level Authorization—endpoints never trust a client-supplied userId in query params or JSON bodies; every dashboard read and progress update derives userId strictly from the verified @AuthenticationPrincipal extracted from the JWT.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `hasRole(\"ADMIN\")` and `hasAuthority(\"ADMIN\")` in Spring Security?",
+          "a": "`hasRole(\"ADMIN\")` checks for `\"ROLE_ADMIN\"`, whereas `hasAuthority(\"ADMIN\")` checks the exact literal string `\"ADMIN\"` without prefix.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is SpEL ownership check inside `@PreAuthorize`?",
+          "a": "`@PreAuthorize(\"@ownershipGuard.canEdit(#postId, authentication.principal.userId)\")` cleanly enforces object ownership in Spring Security.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `MethodSecurity` need `@EnableMethodSecurity` on a `@Configuration` class?",
+          "a": "Without `@EnableMethodSecurity` (Spring Security 6), `@PreAuthorize` annotations are silently ignored!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sec-google-signin-oidc",
+      "orderIndex": 10,
+      "title": "Google Sign-In (OIDC ID Token Verification) & Account Linking",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "In modern React SPAs + Spring Boot APIs, the frontend uses Google Identity Services (`accounts.google.com/gsi/client`) to obtain a signed Google OIDC **ID Token** (`JWT`) and posts `{ idToken }` to `POST /api/auth/google`. Your backend NEVER trusts raw email/profile JSON from the browser—it fetches Google's rotating public RSA keys (JWKS cached by `GoogleIdTokenVerifier`) to verify RSA signature, `iss`, `exp`, `email_verified=true`, and exact `aud == GOOGLE_CLIENT_ID`, then looks up or creates the user and issues a **Graspvox JWT**! Production pitfall: omitting `.setAudience(List.of(clientId))` allows an attacker to replay a valid Google ID token stolen from ANY other website (`confused deputy` vulnerability)!",
+      "codeSnippet": "GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(\n        new NetHttpTransport(), GsonFactory.getDefaultInstance())\n    .setAudience(List.of(googleClientId)) // Critical! Rejects tokens minted for other apps!\n    .build();\nGoogleIdToken token = verifier.verify(rawIdToken);",
+      "spokenScript": "When integrating Google Sign-In in a decoupled React and Spring Boot app, the React client retrieves Google's signed OpenID Connect ID Token and sends it to our backend. Our backend strictly uses GoogleIdTokenVerifier to check Google's cryptographic RSA signature, expiration, email_verified flag, and exact audience claim matching our Google Client ID—preventing attackers from replaying tokens issued to another app—before minting our own Graspvox session JWT.",
+      "crossQuestions": [
+        {
+          "q": "Why NOT just let React decode the Google JWT payload and POST `{ email, name }` to `/api/auth/google`?",
+          "a": "Anyone could forge `{\"email\": \"admin@company.com\"}` using curl in 2 seconds and hijack accounts without Google ever signing anything!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `aud` (Audience) check protecting against?",
+          "a": "Prevents token substitution / confused deputy attacks where an attacker logs into an unrelated malicious app with Google and replays that valid Google token to your backend.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What should happen if a user registered via Email+Password earlier and now clicks Google Sign-In?",
+          "a": "Because Google verified `email_verified=true` on that exact email, link the account seamlessly so the user retains all existing progress without duplicate rows.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "secp-1",
+      "title": "Configure Stateless SecurityFilterChain with JSON 401 Handler",
+      "difficulty": "Medium",
+      "prompt": "Write a Spring Security 6 `SecurityFilterChain` permitting `/api/auth/**` & `GET /api/skills`, enforcing STATELESS sessions, CORS, and returning JSON 401.",
+      "hint": "Disable CSRF, call `.cors(Customizer.withDefaults())`, set `STATELESS`, add `jwtFilter` before `UsernamePasswordAuthenticationFilter`.",
+      "solution": "@Bean\nSecurityFilterChain filterChain(HttpSecurity http) throws Exception {\n    return http.csrf(AbstractHttpConfigurer::disable)\n        .cors(Customizer.withDefaults())\n        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))\n        .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {\n            res.setStatus(401); res.setContentType(\"application/json\");\n            res.getWriter().write(\"{\\\"status\\\":401,\\\"message\\\":\\\"Unauthorized\\\"}\");\n        }))\n        .authorizeHttpRequests(a -> a\n            .requestMatchers(\"/api/auth/**\").permitAll()\n            .requestMatchers(HttpMethod.GET, \"/api/skills/**\").permitAll()\n            .anyRequest().authenticated())\n        .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)\n        .build();\n}"
+    },
+    {
+      "id": "secp-2",
+      "title": "Build HMAC-SHA256 JwtUtil Compatible with JJWT 0.12",
+      "difficulty": "Medium",
+      "prompt": "Implement `generateToken(UUID userId, String email)` and `isTokenValid(String token)` ensuring short dev secrets safely derive a 256-bit `SecretKey`.",
+      "hint": "Hash raw secret with SHA-256 -> `Keys.hmacShaKeyFor(hashed)` and use `Jwts.parser().verifyWith(key).build()`.",
+      "solution": "SecretKey key = Keys.hmacShaKeyFor(MessageDigest.getInstance(\"SHA-256\").digest(secret.getBytes(UTF_8)));\nString jwt = Jwts.builder().subject(userId.toString()).claim(\"email\", email)\n    .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis() + 86400_000))\n    .signWith(key).compact();"
+    },
+    {
+      "id": "secp-3",
+      "title": "Verify Google ID Token Safely with Audience Validation",
+      "difficulty": "Medium",
+      "prompt": "Validate an incoming `idToken` from React Google Sign-In, confirming `email_verified` and matching `GOOGLE_CLIENT_ID`.",
+      "hint": "Use `GoogleIdTokenVerifier.Builder` with `.setAudience(List.of(clientId))` and check `Boolean.TRUE.equals(payload.getEmailVerified())`.",
+      "solution": "GoogleIdTokenVerifier v = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance())\n    .setAudience(List.of(clientId)).build();\nGoogleIdToken token = v.verify(rawToken);\nif (token == null || !Boolean.TRUE.equals(token.getPayload().getEmailVerified())) {\n    throw new ApiException(HttpStatus.UNAUTHORIZED, \"Invalid Google token\");\n}"
+    },
+    {
+      "id": "secp-4",
+      "title": "Fix IDOR Vulnerability in Progress Endpoint",
+      "difficulty": "Easy",
+      "prompt": "An endpoint accepts `@PostMapping(\"/progress/{userId}\")` allowing logged-in User A to pass User B's UUID. Secure it.",
+      "hint": "Remove `{userId}` from the endpoint URL completely and inject `@AuthenticationPrincipal UserPrincipal principal`.",
+      "solution": "@PostMapping(\"/progress/topic\")\npublic TopicProgressResponse update(@AuthenticationPrincipal UserPrincipal p, @Valid @RequestBody TopicProgressRequest req) {\n    return progressService.upsert(p.getUserId(), req); // Ownership enforced by JWT!\n}"
+    },
+    {
+      "id": "secp-5",
+      "title": "Implement Safe CORS Configuration From Env List",
+      "difficulty": "Easy",
+      "prompt": "Parse comma-separated `CORS_ALLOWED_ORIGINS` supporting `Authorization` headers and credentials safely without wildcard `*` errors.",
+      "hint": "Split origins string, trim blanks, register `\"/**\"` on `UrlBasedCorsConfigurationSource`.",
+      "solution": "CorsConfiguration cfg = new CorsConfiguration();\ncfg.setAllowedOrigins(Arrays.stream(origins.split(\",\")).map(String::trim).toList());\ncfg.setAllowedMethods(List.of(\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"OPTIONS\"));\ncfg.setAllowedHeaders(List.of(\"Authorization\", \"Content-Type\"));\ncfg.setAllowCredentials(true);"
+    },
+    {
+      "id": "secp-6",
+      "title": "Protect Sensitive Routes with @PreAuthorize Role Check",
+      "difficulty": "Easy",
+      "prompt": "Enable Spring Method Security and restrict `DELETE /api/admin/skills/{slug}` exclusively to `ROLE_ADMIN`.",
+      "hint": "Add `@EnableMethodSecurity` on `@Configuration` and `@PreAuthorize(\"hasRole('ADMIN')\")` on the method.",
+      "solution": "@EnableMethodSecurity @Configuration public class MethodSecConfig {}\n\n@DeleteMapping(\"/api/admin/skills/{slug}\")\n@PreAuthorize(\"hasRole('ADMIN')\")\npublic ResponseEntity<Void> deleteSkill(@PathVariable String slug) { ... }"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "secq-1",
+      "question": "Why must JWT Bearer APIs still allow `HttpMethod.OPTIONS` through Spring Security?",
+      "options": [
+        "OPTIONS logs users out cleanly",
+        "Browsers send unauthenticated `OPTIONS` CORS preflight checks before cross-origin JSON/Authorization calls",
+        "OPTIONS validates BCrypt hashes",
+        "Spring Data JPA needs OPTIONS"
+      ],
+      "correctAnswer": "Browsers send unauthenticated `OPTIONS` CORS preflight checks before cross-origin JSON/Authorization calls",
+      "explanation": "Preflight checks carry no Authorization token; blocking OPTIONS breaks browser cross-origin API calls."
+    },
+    {
+      "id": "secq-2",
+      "question": "Why is BCrypt preferred over `SHA-256` for password storage?",
+      "options": [
+        "BCrypt is reversible when passwords are lost",
+        "BCrypt automatically salts each password and applies high adaptive CPU cost against GPU brute-force attacks",
+        "SHA-256 cannot hash strings longer than 8 chars",
+        "BCrypt stores passwords as encrypted JWTs"
+      ],
+      "correctAnswer": "BCrypt automatically salts each password and applies high adaptive CPU cost against GPU brute-force attacks",
+      "explanation": "Fast unsalted SHA-256 hashes fall quickly to GPU cracking and rainbow tables."
+    },
+    {
+      "id": "secq-3",
+      "question": "Why is storing sensitive secrets inside standard JWS JWT claims dangerous?",
+      "options": [
+        "JWT claims expire in 1 second",
+        "JWT payload segments are Base64Url-encoded (readable by anyone), NOT encrypted",
+        "Jackson strips numbers from claims",
+        "HMAC deletes the payload"
+      ],
+      "correctAnswer": "JWT payload segments are Base64Url-encoded (readable by anyone), NOT encrypted",
+      "explanation": "Signatures detect tampering (`integrity`), not secrecy (`confidentiality`)."
+    },
+    {
+      "id": "secq-4",
+      "question": "What HTTP status code does an authenticated user lacking `ROLE_ADMIN` receive on an admin endpoint?",
+      "options": [
+        "400 Bad Request",
+        "401 Unauthorized",
+        "403 Forbidden",
+        "409 Conflict"
+      ],
+      "correctAnswer": "403 Forbidden",
+      "explanation": "401 = unauthenticated; 403 = authenticated yet unauthorized."
+    },
+    {
+      "id": "secq-5",
+      "question": "What attack occurs if backend Google Sign-In skips checking the `aud` (Audience) claim on Google ID tokens?",
+      "options": [
+        "SQL Injection",
+        "Token Replay / Confused Deputy: tokens minted for an unrelated app get accepted by your backend",
+        "StackOverflowError",
+        "CORS preflight loop"
+      ],
+      "correctAnswer": "Token Replay / Confused Deputy: tokens minted for an unrelated app get accepted by your backend",
+      "explanation": "Always pass `.setAudience(List.of(yourGoogleClientId))` into `GoogleIdTokenVerifier`."
+    },
+    {
+      "id": "secq-6",
+      "question": "When is disabling CSRF safe on a REST backend?",
+      "options": [
+        "Always, even with session cookies",
+        "When authentication uses explicit `Authorization: Bearer <token>` headers rather than browser auto-sent cookies",
+        "Whenever HTTPS is enabled",
+        "Only on GET endpoints"
+      ],
+      "correctAnswer": "When authentication uses explicit `Authorization: Bearer <token>` headers rather than browser auto-sent cookies",
+      "explanation": "Other origins cannot forge explicit `Authorization` headers; ambient cookies require CSRF defense."
+    },
+    {
+      "id": "secq-7",
+      "question": "What bug happens if you construct `new UsernamePasswordAuthenticationToken(user, null)` (2 arguments) inside your JWT filter?",
+      "options": [
+        "It throws NullPointerException immediately",
+        "The token is flagged `authenticated = false` because the 2-arg constructor assumes unauthenticated input credentials",
+        "User gains ADMIN role automatically",
+        "Session converts to stateful"
+      ],
+      "correctAnswer": "The token is flagged `authenticated = false` because the 2-arg constructor assumes unauthenticated input credentials",
+      "explanation": "Always use the 3-argument constructor passing `authorities` (which marks `authenticated = true`)."
+    },
+    {
+      "id": "secq-8",
+      "question": "How do you prevent IDOR (Insecure Direct Object Reference) in user dashboard APIs?",
+      "options": [
+        "Base64-encode userId in the URL",
+        "Derive userId strictly from verified JWT `@AuthenticationPrincipal` on the backend instead of URL/body params",
+        "Hide buttons in React CSS",
+        "Disable GET requests"
+      ],
+      "correctAnswer": "Derive userId strictly from verified JWT `@AuthenticationPrincipal` on the backend instead of URL/body params",
+      "explanation": "Client-supplied IDs in URLs or JSON can be trivially forged unless authorized server-side."
+    },
+    {
+      "id": "secq-9",
+      "question": "What happens if Spring Security config sets `.allowCredentials(true)` alongside `.allowedOrigins(\"*\")`?",
+      "options": [
+        "All browsers accept any cookie",
+        "Spring throws IllegalArgumentException because CORS forbids wildcard `*` with credentials",
+        "JWT automatically encrypts",
+        "Preflight runs 10x faster"
+      ],
+      "correctAnswer": "Spring throws IllegalArgumentException because CORS forbids wildcard `*` with credentials",
+      "explanation": "Always specify explicit origin URLs (`http://localhost:5173`, `https://...`) or `allowedOriginPatterns`."
+    },
+    {
+      "id": "secq-10",
+      "question": "What does `OncePerRequestFilter` guarantee over implementing raw `jakarta.servlet.Filter`?",
+      "options": [
+        "It runs asynchronously in a new thread",
+        "It executes strictly once per HTTP request even across internal servlet forwards or error dispatches",
+        "It caches SQL queries",
+        "It disables CORS"
+      ],
+      "correctAnswer": "It executes strictly once per HTTP request even across internal servlet forwards or error dispatches",
+      "explanation": "Prevents redundant JWT parsing or duplicate MDC trace handling per request."
+    },
+    {
+      "id": "secq-11",
+      "question": "Difference between `hasRole(\"ADMIN\")` and `hasAuthority(\"ADMIN\")`?",
+      "options": [
+        "No difference",
+        "`hasRole(\"ADMIN\")` automatically looks for `\"ROLE_ADMIN\"` whereas `hasAuthority` matches `\"ADMIN\"` verbatim",
+        "`hasAuthority` is deprecated",
+        "`hasRole` ignores JWT claims"
+      ],
+      "correctAnswer": "`hasRole(\"ADMIN\")` automatically looks for `\"ROLE_ADMIN\"` whereas `hasAuthority` matches `\"ADMIN\"` verbatim",
+      "explanation": "Ensure `UserDetails.getAuthorities()` matches the prefix convention expected by your security expressions."
+    },
+    {
+      "id": "secq-12",
+      "question": "What is the cleanest way to handle emergency logout / token revocation for stateless 15-min Access JWTs?",
+      "options": [
+        "Restart Tomcat server",
+        "Maintain a short-lived Redis blocklist keyed by `jti` (or cached `tokenVersion`) alongside Refresh Token revocation",
+        "Delete user row from PostgreSQL",
+        "Switch BCrypt cost factor"
+      ],
+      "correctAnswer": "Maintain a short-lived Redis blocklist keyed by `jti` (or cached `tokenVersion`) alongside Refresh Token revocation",
+      "explanation": "Storing revoked `jti` with TTL = remaining expiration keeps Redis tiny while enabling instant revocation."
+    }
+  ]
+}

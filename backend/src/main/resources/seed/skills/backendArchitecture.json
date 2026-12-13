@@ -1,0 +1,518 @@
+{
+  "id": "backend-architecture-ops",
+  "slug": "backend-architecture-ops",
+  "name": "Backend Architecture & Production Ops",
+  "paths": [
+    "backend"
+  ],
+  "orderIndex": 10,
+  "description": "Docker multi-stage images, CI/CD, API Versioning, Webhooks vs WebSockets vs SSE vs Polling, Idempotency Keys, Observability, Blue-Green/Canary deploys, Distributed Locks, and CQRS.",
+  "topics": [
+    {
+      "id": "ops-docker-multistage",
+      "orderIndex": 1,
+      "title": "Docker Fundamentals & Multi-Stage Production Builds",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Docker packages your runtime, JVM, and dependencies into deterministic portable images eliminating \"works on my machine\". **Multi-stage Dockerfiles** compile Java with `maven:3.9-eclipse-temurin-17` in Stage 1, copy ONLY the compiled `app.jar` into a minimal `eclipse-temurin:17-jre-alpine` Stage 2, and switch from `root` to a non-root user! Copy `pom.xml` & fetch dependencies BEFORE copying `src/` so Docker caches downloaded Maven jars cleanly across code edits! Production pitfall: running Spring Boot inside Docker as `root` with `latest` base tags introduces security and reproducibility risk.",
+      "codeSnippet": "FROM maven:3.9.9-eclipse-temurin-17 AS build\nWORKDIR /app\nCOPY pom.xml .\nRUN mvn -B -q dependency:go-offline\nCOPY src ./src\nRUN mvn -B -DskipTests clean package\n\nFROM eclipse-temurin:17-jre-alpine\nRUN addgroup -S app && adduser -S app -G app\nUSER app\nCOPY --from=build /app/target/*.jar app.jar\nENTRYPOINT [\"java\", \"-XX:MaxRAMPercentage=75.0\", \"-jar\", \"app.jar\"]",
+      "spokenScript": "I package backend services using multi-stage Docker builds so build tools like Maven stay out of the production image. Copying pom.xml and running dependency:go-offline before copying src keeps layer caching fast across builds. The final runtime stage uses a minimal JRE image running under a non-root user with MaxRAMPercentage set so the JVM respects container memory limits cleanly.",
+      "crossQuestions": [
+        {
+          "q": "Image vs Container in Docker?",
+          "a": "An Image is an immutable read-only template layered filesystem; a Container is a live runnable process instance with a thin writable layer on top.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why set `-XX:MaxRAMPercentage=75.0` inside Docker?",
+          "a": "Leaves ~25% container RAM cleanly for OS buffers, Metaspace, and thread stacks so Linux cgroups OOM-killer does not kill the JVM abruptly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Docker Volume vs Bind Mount?",
+          "a": "Managed Volumes store persistent container data (like local Postgres) cleanly under Docker; Bind Mounts map arbitrary host paths (handy for live dev reload).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-cicd-pipelines",
+      "orderIndex": 2,
+      "title": "CI/CD Pipelines (Automated Tests, Build Checks & Secret Safety)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "**CI (Continuous Integration)** runs automated lint, unit/integration tests, and security dependency scans on every Pull Request before merging to `main`. **CD (Continuous Delivery/Deployment)** builds immutable tagged artifacts/images and promotes them across Staging -> Production cleanly after `/api/health` readiness passes. Production pitfall: putting database credentials or `GEMINI_API_KEY` inside GitHub workflows or Docker `ARG`/`ENV` baked into image layers leaks secrets—inject secrets strictly at runtime via platform secret stores (Render/Railway/GitHub Encrypted Secrets)!",
+      "codeSnippet": "# GitHub Actions CI step: verify backend tests & frontend build on every PR\n- run: cd backend && mvn -B test\n- run: cd frontend && npm ci && npm run build",
+      "spokenScript": "A reliable CI/CD pipeline runs unit and integration tests plus Vite builds automatically on every pull request so broken code never merges to main. Once merged, CD builds one immutable Docker artifact, deploys to staging, verifies /api/health readiness probes, and injects environment secrets strictly at runtime rather than baking credentials into image layers.",
+      "crossQuestions": [
+        {
+          "q": "`npm ci` vs `npm install` in CI pipelines?",
+          "a": "`npm ci` installs exact versions strictly from `package-lock.json` reproducibly and fails immediately if lockfile drifts from `package.json`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why use `Docker build` layer caching + pinned versions in CI?",
+          "a": "Avoids silently pulling breaking major base image changes months later and slashes build times from 5 minutes to 30 seconds.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle a bad deployment discovered 2 minutes after shipping?",
+          "a": "Immediate automated rollback to the previous immutable Docker tag/digest (alongside backward-compatible additive database migrations!).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-api-versioning",
+      "orderIndex": 3,
+      "title": "API Versioning & Backward-Compatible Schema Evolution",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Public mobile/frontend clients lag weeks behind backend deploys! Prefer **additive non-breaking evolution** first: add optional JSON fields, never rename/delete fields or change types (`string` -> `number`) abruptly! When genuine breaking changes are required, version cleanly via **URI Path (`/api/v1/skills` -> `/api/v2/skills` — simplest to route, cache, and test)**, Header (`Accept: application/vnd.graspvox.v2+json`), or Query Param (`?v=2`). Production pitfall: enforcing strict `FAIL_ON_UNKNOWN_PROPERTIES` on clients breaks mobile apps the day backend adds one helpful field!",
+      "codeSnippet": "// URI Versioning (explicit, CDN/Nginx-friendly) + Deprecation Header:\n@RequestMapping(\"/api/v1/skills\") // Sunset: Sat, 01 Aug 2027 00:00:00 GMT",
+      "spokenScript": "Because deployed mobile apps and cached browser tabs outlive individual backend releases, I design APIs to evolve additively first—adding nullable fields rather than mutating existing contracts. Whenever a genuine breaking payload shift is unavoidable, I introduce explicit URI path versioning like /api/v2 alongside Sunset deprecation headers so existing v1 consumers keep running safely while migrating.",
+      "crossQuestions": [
+        {
+          "q": "URI Versioning (`/v1/`) vs Header Versioning (`Accept`)?",
+          "a": "URI versioning is immediately visible in logs, Load Balancer rules, Swagger docs, and browser links; Header versioning keeps URLs pure yet complicates caching (`Vary: Accept`) and manual testing.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why make database migrations **Expand-and-Contract** across deploys?",
+          "a": "During zero-downtime rolling deploys, Old v1 code runs simultaneously alongside New v2 DB columns—drop/remove old columns strictly in a follow-up deploy AFTER v1 exits!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How long should a deprecated API version stay live?",
+          "a": "Until telemetry confirms active consumer traffic has dropped cleanly (plus standard deprecation notice window).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-realtime-webhooks",
+      "orderIndex": 4,
+      "title": "Webhooks vs WebSockets vs SSE vs Short/Long Polling",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Choose communication pattern by direction and latency: **Short Polling** (client asks every 5s—wastes bandwidth on 95% empty responses); **Long Polling** (server holds HTTP request open up to 30s until data arrives); **SSE — Server-Sent Events** (unidirectional server -> browser push over plain HTTP, native auto-reconnect—perfect for live AI streaming tokens & notifications!); **WebSockets** (full-duplex persistent TCP bidirectional socket—chat apps, collaborative editors, multiplayer games!); **Webhooks** (server-to-server HTTP POST callbacks for Stripe payments/GitHub pushes—MUST verify **HMAC-SHA256 signature** + timestamp!). Production pitfall: trusting incoming `/api/webhooks/stripe` payloads without HMAC signature verification lets anyone fake payment success!",
+      "codeSnippet": "// SSE for streaming AI Teacher responses (simpler than WebSockets over HTTP/2!):\n// WebSocket ONLY when client <-> server both push high-frequency messages!\n// Webhook security: verify HMAC-SHA256(secret, rawBody) === headerSignature (constant-time!)",
+      "spokenScript": "I pick real-time patterns based on directionality: for server-to-server events like Stripe payments I use signed Webhooks; for live server-to-browser updates such as AI streaming responses or progress feeds, Server-Sent Events stay lightweight over plain HTTP with built-in reconnects; and I reserve WebSockets specifically for true bidirectional low-latency apps like live chat or collaborative boards.",
+      "crossQuestions": [
+        {
+          "q": "Why use constant-time `MessageDigest.isEqual` when checking Webhook HMAC signatures?",
+          "a": "Normal `String.equals()` exits early on the first mismatched byte, enabling timing side-channel signature guessing.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does **SSE** often beat **WebSockets** for AI chat streaming?",
+          "a": "SSE works over standard HTTP/2, requires no stateful upgrade proxies, reconnects automatically (`Last-Event-ID`), and streams AI tokens cleanly downward.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a Webhook receiver responds slowly (>5s)?",
+          "a": "Stripe/GitHub time out and retry repeatedly—enqueue the verified webhook payload immediately and return `200 OK` fast!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-idempotency-keys",
+      "orderIndex": 5,
+      "title": "Idempotency Keys & Safe Retries in Distributed APIs",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Mobile networks frequently drop right AFTER the server completes `POST /orders` and commits, before the client receives `201 Created`. When the client automatically retries, non-idempotent `POST` creates duplicate orders/charges! Fix: clients generate a UUIDv4 **`Idempotency-Key`** header on intent creation. Server atomically checks/claims `idempotency_keys(user_id, key)`: first call runs business logic and caches `(statusCode, responseBody)`; duplicate retries return the exact cached response immediately (`409` or `200` if still `IN_PROGRESS` lock!). Production pitfall: accepting identical `Idempotency-Key` with a DIFFERENT payload body silently masks client bugs—hash request payload and reject mismatches with `422 Unprocessable Entity`!",
+      "codeSnippet": "// Flow:\n// 1. Check idempotency_keys(user_id, key)\n// 2. If COMPLETED -> return cached response JSON ($0 duplicate side effects!)\n// 3. If IN_PROGRESS -> return 409 Retry Later\n// 4. Else execute inside DB TX & save cached response atomically!",
+      "spokenScript": "Because flaky networks make at-least-once HTTP retries inevitable, non-idempotent POST endpoints like payments or bookings need explicit Idempotency-Key headers. The client attaches a UUID per user action; the server locks or checks that key uniquely in PostgreSQL or Redis, caches the committed response upon completion, and replays that exact response on network retries—verifying payload hashes match so accidental key reuse fails loudly.",
+      "crossQuestions": [
+        {
+          "q": "Where should `Idempotency-Key` be generated—on the Backend or Client?",
+          "a": "Strict requirement: on the **Client** before firing the first attempt, so every retry sends the exact same key.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How long should idempotency records stay in storage?",
+          "a": "Usually 24–72 hours via TTL/scheduled cleanup—long enough for retries without storing dead keys forever.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What if the server crashes midway while the key is still `IN_PROGRESS`?",
+          "a": "Expire `IN_PROGRESS` lock leases after e.g. 60 seconds so future retries can recover cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-observability-3pillars",
+      "orderIndex": 6,
+      "title": "Observability: Three Pillars (Structured Logs, Metrics & Distributed Tracing)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Logs alone cannot show traffic trends; metrics alone cannot debug one failing user request! **Structured JSON Logs** (SLF4J + Logback + MDC `traceId`, `userId`, `durationMs`—NEVER `password`/`Authorization` headers!); **Metrics** (Prometheus counters, gauges, histograms tracking **RED**: Request Rate, Error Rate, P95/P99 Duration); **Distributed Tracing** (OpenTelemetry propagating `traceparent` spans across HTTP/DB/Redis to pinpoint the exact slow microservice!). Production pitfall: measuring ONLY **average** API latency (`avg = 40ms`) hides catastrophic **P99 latency (`8,500ms`)** ruining experience for 1% of users!",
+      "codeSnippet": "log.info(\"skill_generated slug={} cached={} durationMs={}\", slug, cachedHit, elapsedMs);\n// Notice: key=value or JSON structured logging, NO sensitive JWTs/emails in debug logs!",
+      "spokenScript": "Production observability combines Structured Logs, Metrics, and Distributed Tracing. Metrics alert on RED signals—request rate, error percentage, and P95/P99 tail latency rather than misleading averages. When an alert fires, OpenTelemetry trace IDs carried through SLF4J MDC correlate logs across API filters, services, and PostgreSQL queries instantaneously without logging sensitive credentials.",
+      "crossQuestions": [
+        {
+          "q": "Why track P95 / P99 Latency instead of Mean (Average) Latency?",
+          "a": "Outliers skew slowly—if 99 requests take 10ms and 1 takes 10,000ms, average looks decent (~110ms) while P99 reveals broken timeouts.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NEVER put high-cardinality UUIDs (`userId`) inside Prometheus Metric Labels?",
+          "a": "Each unique label tuple creates a new time series in RAM, crashing Prometheus memory on millions of users! Keep high-cardinality IDs in Logs/Traces, NOT metric tags.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are Golden Signals in SRE?",
+          "a": "Latency, Traffic, Errors, and Saturation (CPU/DB pool/Disk usage).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-connection-pooling-pgbouncer",
+      "orderIndex": 7,
+      "title": "Database Connection Pooling (HikariCP + PgBouncer in Serverless)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "PostgreSQL spawns a separate ~5–10MB OS backend process per active TCP connection—accepting 1,000 idle serverless/app connections stalls PostgreSQL CPU! Put **HikariCP** inside each Java app (`maxPoolSize = 5–10`) AND for elastic/serverless backends add **PgBouncer** (Transaction Pooling mode — Neon provides `-pooler` endpoints natively!) multiplexing 5,000 app sockets onto 20 real Postgres backend connections! Production pitfall: PgBouncer **Transaction Pooling** resets session state between transactions, breaking PostgreSQL session-level `PREPARE` statements unless `prepareThreshold=0` or modern driver compatibility is configured cleanly!",
+      "codeSnippet": "// Neon \"-pooler\" URL uses PgBouncer automatically -> keep Hikari maximum-pool-size modest (5-10)!\nspring.datasource.hikari.maximum-pool-size=5",
+      "spokenScript": "Every direct PostgreSQL connection allocates an OS backend process, so letting dozens of scaled app instances hold large pools quickly hits max_connections. I keep HikariCP pools conservative per JVM and place PgBouncer in transaction pooling mode—like Neon's pooled endpoint—between app servers and PostgreSQL so thousands of app connections multiplex safely over a handful of active database workers.",
+      "crossQuestions": [
+        {
+          "q": "PgBouncer Session Pooling vs Transaction Pooling?",
+          "a": "Session assigns a Postgres server connection for the entire client TCP lifetime; Transaction returns the server connection back to the pool right after `COMMIT`/`ROLLBACK`, multiplying concurrency 20x.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why set `spring.datasource.hikari.connection-timeout` (e.g. 20s) + `max-lifetime` slightly under cloud NAT idle timeout?",
+          "a": "Evicts stale TCP sockets proactively before firewalls silently drop idle connections causing mid-query socket errors.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a long query holds a pooled connection past `leak-detection-threshold`?",
+          "a": "Hikari logs an exact stack trace showing which method borrowed the connection and failed to release it!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-blue-green-canary",
+      "orderIndex": 8,
+      "title": "Zero-Downtime Deploys: Rolling, Blue-Green & Canary Releases",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Never take users offline during upgrades! **Rolling Update:** replaces old instances one-by-one after `/actuator/health/readiness` passes + graceful `SIGTERM` drains live requests. **Blue-Green:** spins up an identical full Green fleet on v2, runs smoke tests, then flips the Load Balancer switch instantly (instant 1-click rollback back to warm Blue!). **Canary Deployment:** shifts `5% -> 25% -> 100%` of live traffic onto v2 while watching error/latency dashboards, catching real production bugs affecting only a tiny slice of users! Production pitfall: breaking DB schema backwards-compatibility (renaming a column) breaks Blue/old instances during overlap!",
+      "codeSnippet": "Blue (v1.0) <-- 95% traffic -- Load Balancer -- 5% Canary (v1.1) --> Error spike? Auto-rollback!",
+      "spokenScript": "Zero-downtime releases rely on graceful SIGTERM request draining, readiness health probes, and additive database migrations. Rolling deployments swap replicas gradually with zero extra infrastructure cost, Blue-Green keeps a full standby environment for instant one-click rollback, and Canary releases expose just 5 percent of live traffic to new code while validating error rates and latency before full rollout.",
+      "crossQuestions": [
+        {
+          "q": "Blue-Green vs Canary trade-off?",
+          "a": "Blue-Green doubles peak server cost briefly yet swaps instantly; Canary limits blast radius strictly to 1–5% of users before full exposure.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why pair Canary deploys with Feature Flags (e.g., LaunchDarkly / config flags)?",
+          "a": "Decouples code deployment from feature activation—letting you kill-switch one buggy feature in 1 second without redeploying Docker containers!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What makes a DB schema change \"zero-downtime safe\"?",
+          "a": "Expand-and-contract: add nullable new column -> backfill & dual-write -> switch reads -> delete old column in a later deploy.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-distributed-locks",
+      "orderIndex": 9,
+      "title": "Distributed Locks (PostgreSQL Advisory Locks vs Redis Redlock) & Fencing",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "`synchronized` and `ReentrantLock` ONLY lock threads inside **ONE JVM**! Across 5 load-balanced servers, prevent duplicate cron runs (`billing-job`) using: (1) **PostgreSQL Advisory Locks / ShedLock** (`shedlock` table with `locked_until` timestamp — ultra-simple & durable if you already use Postgres!), or (2) **Redis `SET key randomToken NX PX 30000`** + Lua compare-and-delete on unlock so Worker A's slow GC pause doesn't delete Worker B's expired lock! Production pitfall: **GC Pause / Split-Brain**: Worker A's lock TTL expires during a 10s GC pause, Worker B acquires lock, then Worker A wakes up and overwrites storage—solve via **Fencing Tokens** (monotonically increasing lock version checked by DB)!",
+      "codeSnippet": "// Safe Redis unlock Lua script (never plain DEL!): checks caller still owns its randomToken!\n// if redis.call(\"get\", KEYS[1]) == ARGV[1] then return redis.call(\"del\", KEYS[1]) else return 0 end",
+      "spokenScript": "JVM locks only coordinate threads within a single container, so running scheduled jobs across multiple servers requires a distributed lock. When a PostgreSQL database is already in the stack, ShedLock or Postgres advisory locks keep scheduling dead simple without adding new infrastructure. When using Redis SET NX PX locks, I always include a unique owner token checked by a Lua script upon release, plus database fencing version checks so a slow GC pause cannot corrupt expired locks.",
+      "crossQuestions": [
+        {
+          "q": "Why is naive `redis.del(lockKey)` dangerous when unlocking in Redis?",
+          "a": "If Worker A stalled past TTL and Worker B already took over `lockKey`, plain `DEL` deletes Worker B's active lock allowing Worker C in!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a Fencing Token?",
+          "a": "A monotonically increasing sequence number granted alongside each lock acquisition; storage rejects any delayed write carrying an older fencing number.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why choose ShedLock (PostgreSQL row lock) over Redis Redlock for 5-minute crons?",
+          "a": "Zero extra Redis failover quorum complexity (`Redlock` clock-drift debates) and already survives container restarts cleanly inside existing Postgres!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ops-cqrs-event-sourcing",
+      "orderIndex": 10,
+      "title": "CQRS & Event Sourcing Fundamentals (When NOT to Over-Engineer)",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "**CQRS (Command Query Responsibility Segregation)** separates the write model (`POST/PUT` transactional PostgreSQL domain) from read-optimized views (Elasticsearch search, Materialized Views, Redis read projections) when read traffic/shape differs sharply from write normalization! **Event Sourcing** stores an immutable append-only log of domain events (`MoneyDeposited`, `StreakIncremented`) as primary source of truth instead of overwriting current row values—giving auditability & time-travel debugging! Production pitfall: using Event Sourcing on simple CRUD tables introduces painful schema evolution & eventual consistency overhead—reserve Event Sourcing strictly for ledgers, audit-critical compliance, or collaborative docs!",
+      "codeSnippet": "// Simple CQRS without full Event Sourcing complexity:\n// Writes -> Normalized Postgres Tables (ACID)\n// Heavy Dashboard Reads -> Materialized View / Indexed Search Projection",
+      "spokenScript": "CQRS decouples write models tuned for strict ACID validation from denormalized read projections tuned for fast queries—such as writing to normalized PostgreSQL tables while serving search dashboards from Elasticsearch or materialized views. Event Sourcing pushes further by storing every state transition as an immutable append-only event stream. In practice, I adopt lightweight CQRS read projections when analytics queries strain OLTP tables, reserving full Event Sourcing strictly for financial ledgers or audit-heavy domains.",
+      "crossQuestions": [
+        {
+          "q": "Can you use CQRS WITHOUT Event Sourcing?",
+          "a": "Yes! Separating write entities from read-optimized SQL views or Elastic/Redis projections is lightweight CQRS and very common in Spring Boot.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do Event-Sourced systems avoid replaying 10 million historical events on every read?",
+          "a": "Persist periodic **Snapshots** (e.g. every 500 events) and replay only events after the latest snapshot.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Biggest operational headache of Event Sourcing?",
+          "a": "Event schema versioning over years (\"upcasting\" old JSON events cleanly) and eventual consistency between command write and async read projection update.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "opsp-1",
+      "title": "Write a Layer-Cached Multi-Stage Dockerfile for Spring Boot",
+      "difficulty": "Easy",
+      "prompt": "Create a 2-stage Dockerfile caching Maven dependencies separately from `src/` and running cleanly as non-root with container RAM awareness.",
+      "hint": "Copy `pom.xml` + `mvn dependency:go-offline` before `COPY src`, then copy JAR to `eclipse-temurin:17-jre-alpine` under non-root user.",
+      "solution": "FROM maven:3.9.9-eclipse-temurin-17 AS build\nWORKDIR /app\nCOPY pom.xml .\nRUN mvn -B -q dependency:go-offline\nCOPY src ./src\nRUN mvn -B -DskipTests clean package\n\nFROM eclipse-temurin:17-jre-alpine\nWORKDIR /app\nRUN addgroup -S app && adduser -S app -G app\nUSER app\nCOPY --from=build /app/target/*.jar app.jar\nENTRYPOINT [\"java\", \"-XX:+UseContainerSupport\", \"-XX:MaxRAMPercentage=75.0\", \"-jar\", \"app.jar\"]"
+    },
+    {
+      "id": "opsp-2",
+      "title": "Verify Webhook HMAC-SHA256 Signature Safely in Java",
+      "difficulty": "Medium",
+      "prompt": "Verify an incoming `X-Webhook-Signature` header against raw request body using `Mac.getInstance(\"HmacSHA256\")` without timing attacks.",
+      "hint": "Compute HMAC hex, then compare using `MessageDigest.isEqual(expectedBytes, actualBytes)`.",
+      "solution": "Mac mac = Mac.getInstance(\"HmacSHA256\");\nmac.init(new SecretKeySpec(webhookSecret.getBytes(UTF_8), \"HmacSHA256\"));\nString expected = HexFormat.of().formatHex(mac.doFinal(rawPayload.getBytes(UTF_8)));\nif (!MessageDigest.isEqual(expected.getBytes(UTF_8), sigHeader.getBytes(UTF_8))) {\n    throw new ApiException(HttpStatus.UNAUTHORIZED, \"Invalid webhook signature\");\n}"
+    },
+    {
+      "id": "opsp-3",
+      "title": "Implement Idempotency-Key Guard in Spring Service",
+      "difficulty": "Medium",
+      "prompt": "Ensure `POST /api/payments` returns cached previous output when clients retry the same `Idempotency-Key` and rejects payload mismatches.",
+      "hint": "Store `(user_id, idempotency_key)` UNIQUE with `requestHash` and `responseJson`.",
+      "solution": "String reqHash = sha256(bodyJson);\nvar existing = idempRepo.findByUserIdAndKey(userId, key);\nif (existing.isPresent()) {\n    if (!existing.get().getRequestHash().equals(reqHash)) throw new ApiException(422, \"Key reused with different payload\");\n    return deserialize(existing.get().getResponseJson());\n}"
+    },
+    {
+      "id": "opsp-4",
+      "title": "Zero-Downtime Column Rename Plan (Expand & Contract)",
+      "difficulty": "Medium",
+      "prompt": "You want to rename `users.full_name` -> `users.name` without breaking currently live v1 containers during rollout.",
+      "hint": "4 tiny steps across 2 deploys: Add `name` + backfill/trigger -> deploy code writing both & reading `name` -> drop `full_name` in final deploy.",
+      "solution": "1) Flyway V2: ADD COLUMN name; backfill name = full_name; trigger/app dual-writes both.\n2) Deploy App v2 reading name (while v1 instances safely keep reading/writing full_name).\n3) Once 100% traffic sits on v2, Flyway V3: DROP COLUMN full_name."
+    },
+    {
+      "id": "opsp-5",
+      "title": "Stream Real-Time AI Coach Chunks via SSE (`SseEmitter`)",
+      "difficulty": "Medium",
+      "prompt": "Outline a Spring Boot endpoint pushing progressive text chunks to React over HTTP using `SseEmitter`.",
+      "hint": "Return `SseEmitter` from `@GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)` sending on an async pool and calling `emitter.complete()`.",
+      "solution": "@GetMapping(path = \"/stream\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)\npublic SseEmitter stream() {\n    SseEmitter emitter = new SseEmitter(60_000L);\n    ioPool.submit(() -> {\n        try {\n            emitter.send(\"Thinking...\");\n            emitter.send(\"Done!\");\n            emitter.complete();\n        } catch (Exception e) { emitter.completeWithError(e); }\n    });\n    return emitter;\n}"
+    },
+    {
+      "id": "opsp-6",
+      "title": "Compare Prometheus Metric Design Without Cardinality Explosion",
+      "difficulty": "Easy",
+      "prompt": "Fix `meterRegistry.counter(\"http_req\", \"userId\", user.getId().toString()).increment();` crashing Prometheus RAM.",
+      "hint": "Keep labels low-cardinality (`endpoint`, `status`, `method`), logging `userId` in structured MDC logs instead.",
+      "solution": "meterRegistry.counter(\"graspvox_api_requests_total\", \"route\", \"/api/skills\", \"status\", \"200\").increment();\nlog.info(\"request userId={} route=/api/skills\", user.getId()); // High-cardinality goes in Logs!"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "opsq-1",
+      "question": "Why copy `pom.xml` and download dependencies BEFORE `COPY src ./src` in a Dockerfile?",
+      "options": [
+        "Maven forbids copying `src` first",
+        "Docker caches the downloaded dependency layer cleanly so source-code edits rebuild in seconds instead of re-downloading all JARs",
+        "It shrinks JVM heap",
+        "Non-root users require it"
+      ],
+      "correctAnswer": "Docker caches the downloaded dependency layer cleanly so source-code edits rebuild in seconds instead of re-downloading all JARs",
+      "explanation": "Docker invalidates layer cache from the first modified `COPY` line onward."
+    },
+    {
+      "id": "opsq-2",
+      "question": "Which real-time protocol best fits streaming AI text responses from server -> React browser with zero custom handshake proxy pain?",
+      "options": [
+        "Short Polling every 100ms",
+        "Server-Sent Events (SSE)",
+        "FTP",
+        "SOAP"
+      ],
+      "correctAnswer": "Server-Sent Events (SSE)",
+      "explanation": "SSE uses standard HTTP streaming, supports automatic browser reconnects, and works over HTTP/2."
+    },
+    {
+      "id": "opsq-3",
+      "question": "Why compare Webhook HMAC-SHA256 signatures using constant-time `MessageDigest.isEqual()`?",
+      "options": [
+        "It hashes twice as fast",
+        "Prevents timing side-channel attacks that leak valid signature prefixes byte by byte",
+        "String.equals fails on hex characters",
+        "Spring requires it to parse JSON"
+      ],
+      "correctAnswer": "Prevents timing side-channel attacks that leak valid signature prefixes byte by byte",
+      "explanation": "Constant-time comparison checks every byte regardless of early mismatch."
+    },
+    {
+      "id": "opsq-4",
+      "question": "Why are `P95` and `P99` latency metrics far better alerts than `Average Latency`?",
+      "options": [
+        "Averages take more CPU to compute",
+        "Averages hide severe tail slowdowns experienced by 1–5% of users (e.g. GC stalls or slow DB paths)",
+        "Prometheus forbids averages",
+        "P99 is always smaller than Mean"
+      ],
+      "correctAnswer": "Averages hide severe tail slowdowns experienced by 1–5% of users (e.g. GC stalls or slow DB paths)",
+      "explanation": "99 fast 10ms hits mask a 10-second timeout in an average; P99 surfaces it immediately."
+    },
+    {
+      "id": "opsq-5",
+      "question": "What breaks if you attach `userId` (millions of unique UUIDs) as a Prometheus metric tag/label?",
+      "options": [
+        "Metrics become more accurate",
+        "Unbounded high-cardinality time-series explosion exhausts Prometheus RAM",
+        "Spring refuses to boot",
+        "PgBouncer blocks HTTP traffic"
+      ],
+      "correctAnswer": "Unbounded high-cardinality time-series explosion exhausts Prometheus RAM",
+      "explanation": "Use low-cardinality tags (`status`, `route`) in Metrics; put `userId`/`traceId` in Logs & Traces."
+    },
+    {
+      "id": "opsq-6",
+      "question": "In PgBouncer **Transaction Pooling** mode, when does the real PostgreSQL backend connection return to the pool?",
+      "options": [
+        "Only when the app process shuts down",
+        "Immediately upon transaction `COMMIT` / `ROLLBACK`, letting thousands of client sockets share a small DB pool",
+        "After every single TCP packet",
+        "Every 24 hours"
+      ],
+      "correctAnswer": "Immediately upon transaction `COMMIT` / `ROLLBACK`, letting thousands of client sockets share a small DB pool",
+      "explanation": "Transaction pooling maximizes connection sharing across microservices and serverless apps."
+    },
+    {
+      "id": "opsq-7",
+      "question": "What guarantees safe zero-downtime deployment if you need to drop or rename a live production column?",
+      "options": [
+        "Running `ALTER TABLE RENAME` directly right before deploy",
+        "Expand-and-Contract pattern across two releases (dual-write new column -> switch reads -> drop old column later)",
+        "Setting `ddl-auto=create`",
+        "Disabling health checks"
+      ],
+      "correctAnswer": "Expand-and-Contract pattern across two releases (dual-write new column -> switch reads -> drop old column later)",
+      "explanation": "Old v1 and new v2 pods share the DB during rollout, so DB schemas must stay compatible with both temporarily."
+    },
+    {
+      "id": "opsq-8",
+      "question": "Why must a client pass a consistent `Idempotency-Key` when retrying a timed-out `POST /payments` call?",
+      "options": [
+        "To bypass Spring Security JWT checks",
+        "So the server replays the original committed outcome instead of charging the customer multiple times",
+        "To compress JSON bodies",
+        "To disable PostgreSQL indexes"
+      ],
+      "correctAnswer": "So the server replays the original committed outcome instead of charging the customer multiple times",
+      "explanation": "Network failures often occur after server commit before the response reaches the client."
+    },
+    {
+      "id": "opsq-9",
+      "question": "Difference between Blue-Green and Canary Deployments?",
+      "options": [
+        "Blue-Green uses Python only",
+        "Blue-Green switches 100% traffic between two full environments cleanly; Canary shifts 1–5% gradually to test live stability first",
+        "Canary shuts down the database completely",
+        "Blue-Green skips testing"
+      ],
+      "correctAnswer": "Blue-Green switches 100% traffic between two full environments cleanly; Canary shifts 1–5% gradually to test live stability first",
+      "explanation": "Canary limits blast radius to a tiny slice of users before full rollout."
+    },
+    {
+      "id": "opsq-10",
+      "question": "Why does `npm ci` beat `npm install` inside CI/CD build pipelines?",
+      "options": [
+        "Installs packages without `node_modules`",
+        "Performs a clean deterministic install matching `package-lock.json` verbatim and fails if lockfile is out of sync",
+        "Auto-upgrades major dependencies randomly",
+        "Compiles Java classes"
+      ],
+      "correctAnswer": "Performs a clean deterministic install matching `package-lock.json` verbatim and fails if lockfile is out of sync",
+      "explanation": "Guarantees identical dependency trees across local, CI, and production builds."
+    },
+    {
+      "id": "opsq-11",
+      "question": "What danger occurs if you release a Redis distributed lock via plain `redis.del(lockKey)` without checking ownership token?",
+      "options": [
+        "Redis flushes the entire disk",
+        "If your lock TTL already expired during a slow GC pause, plain `DEL` accidentally deletes another worker's active lock",
+        "TCP socket hangs permanently",
+        "Lock becomes infinite"
+      ],
+      "correctAnswer": "If your lock TTL already expired during a slow GC pause, plain `DEL` accidentally deletes another worker's active lock",
+      "explanation": "Use a compare-and-delete Lua script verifying your unique `ownerToken`, plus DB fencing tokens."
+    },
+    {
+      "id": "opsq-12",
+      "question": "When is CQRS worthwhile in a Spring Boot + PostgreSQL application?",
+      "options": [
+        "For every single 2-column lookup table",
+        "When complex search/reporting read models strain normalized OLTP write tables or need dedicated Elasticsearch/Materialized View projections",
+        "To replace REST controllers with HTML forms",
+        "When disabling JWT auth"
+      ],
+      "correctAnswer": "When complex search/reporting read models strain normalized OLTP write tables or need dedicated Elasticsearch/Materialized View projections",
+      "explanation": "Separting heavy analytical read projections from ACID write tables scales independently."
+    }
+  ]
+}

@@ -1,0 +1,518 @@
+{
+  "id": "react-ts",
+  "slug": "react-ts",
+  "name": "React + TypeScript Patterns",
+  "paths": [
+    "frontend"
+  ],
+  "orderIndex": 4,
+  "description": "Interfaces vs Types, Discriminated Unions, Type Narrowing & Guards, Generics, Utility Types (Pick/Omit/Partial/Record), unknown vs any vs never, Typing React Props/Events/Hooks & satisfies.",
+  "topics": [
+    {
+      "id": "ts-interface-vs-type",
+      "orderIndex": 1,
+      "title": "interface vs type Alias & Structural Typing",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "TypeScript uses **Structural Typing** (duck typing: if shape matches `{ slug, name }`, it passes!). Both `interface` and `type` define object contracts cleanly: prefer **`type`** for Unions (`\"Must-Know\" | \"High-Frequency\"`), Tuples, Mapped/Conditional types, and React Props; `interface` excels for public library contracts needing **Declaration Merging** (augmenting `Window` or third-party module types) and `extends`. Production pitfall: relying blindly on structural typing lets an unbranded `UserId` string pass silently into a `SkillSlug` parameter unless **Branded Types** (`string & { __brand: \"UserId\" }`) protect critical domain IDs!",
+      "codeSnippet": "type Priority = 'Must-Know' | 'High-Frequency' | 'Tricky / Deep-Dive';\ninterface BaseEntity { id: string; createdAt: string; }\ninterface SkillItem extends BaseEntity { slug: string; priority: Priority; }",
+      "spokenScript": "TypeScript checks compatibility structurally by object shape rather than class name. I generally use type aliases because they express unions, intersections, tuples, and mapped types uniformly alongside plain objects, while reserving interface whenever extending class contracts or relying on declaration merging for global library augmentations like Window.",
+      "crossQuestions": [
+        {
+          "q": "Can a `type` represent a Union like `string | number`, and can an `interface`?",
+          "a": "`type` handles unions seamlessly (`type Status = \"idle\" | \"error\"`); `interface` can ONLY describe object/callable shapes, never unions.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Declaration Merging?",
+          "a": "Declaring `interface Window { customFlag?: boolean; }` merges properties automatically with existing `Window` declarations—which `type` forbids (`Duplicate identifier`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do Branded Types stop mixing up `userId` and `skillSlug` strings?",
+          "a": "`type UserId = string & { readonly __brand: unique symbol }` creates zero runtime overhead yet compile-errors if raw strings cross boundaries.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-discriminated-unions",
+      "orderIndex": 2,
+      "title": "Discriminated Unions & Exhaustive `never` Checking",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Avoid boolean flag soup (`{ loading: boolean; error?: string; data?: Skill[] }` allows broken combinations like `loading: true` AND `error: \"500\"`!). Instead model mutually exclusive UI states as a **Discriminated Union** sharing a literal tag (`status`). Pair `switch (state.status)` with an `exhaustive(state: never)` helper so adding a new status variant triggers a compile error everywhere you forgot to handle it! Production pitfall: leaving `default: return null` silently swallows newly added union states without compile warnings!",
+      "codeSnippet": "type FetchState<T> =\n  | { status: 'loading' }\n  | { status: 'error'; message: string }\n  | { status: 'ready'; data: T };\n\nfunction assertNever(x: never): never { throw new Error('Unhandled state: ' + x); }",
+      "spokenScript": "Instead of juggling loosely correlated optional flags like isLoading and error where impossible combinations creep in, I model async and UI workflows with Discriminated Unions keyed on a literal status field. Inside switch statements, TypeScript narrows every field automatically, and passing any fallback branch to a never helper turns missed future variants into immediate compile-time errors.",
+      "crossQuestions": [
+        {
+          "q": "Why does TypeScript narrow `{ status: \"ready\", data: T }` cleanly inside `if (state.status === \"ready\")`?",
+          "a": "Literal property `status` acts as a type discriminant allowing control-flow analysis to eliminate non-matching union members.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is the `never` type useful for beyond exhaustive checks?",
+          "a": "Represents functions that never return (`throw Error` or infinite loops) and filters members cleanly inside Conditional Types (`Exclude<T, null>`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Where does this shine in React `useReducer`?",
+          "a": "Modeling Redux/Reducer Actions as discriminated unions (`{ type: \"SET_PATH\"; pathId: string } | { type: \"LOGOUT\" }`) gives exact `action` payload autocomplete!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-unknown-any-narrowing",
+      "orderIndex": 3,
+      "title": "unknown vs any vs never + User-Defined Type Guards (`is`)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "**`any`** turns TypeScript's type-checker completely OFF (`foo.bar.baz()` compiles even on numbers -> silent runtime crash!). **`unknown`** is the **type-safe counterpart**: anything can be assigned to `unknown`, yet you CANNOT read properties or call it until narrowed cleanly (`typeof`, `instanceof`, `in`, or Zod validation!). Write reusable **Type Guards (`val is ApiError`)** returning boolean assertions (`function isApiError(x: unknown): x is ApiError`). Production pitfall: blindly writing `const data = await res.json() as UserDto;` trusts the network payload blindly without runtime validation—use `unknown` + runtime guard/Zod on untrusted external JSON!",
+      "codeSnippet": "function isSkill(val: unknown): val is { slug: string; name: string } {\n  return typeof val === 'object' && val !== null\n    && 'slug' in val && typeof (val as Record<string, unknown>).slug === 'string';\n}",
+      "spokenScript": "any acts as an escape hatch that disables compiler checks completely, letting runtime crashes slip through untouched. Whenever handling untrusted catch errors, localStorage parses, or JSON API payloads, I type inputs as unknown—forcing explicit narrowing via typeof, instanceof, custom type-predicate guards, or runtime schema validators like Zod before touching any property.",
+      "crossQuestions": [
+        {
+          "q": "What is the type of `err` in `catch (err)` under modern strict TypeScript (`useUnknownInCatchVariables`)?",
+          "a": "`unknown`! Always narrow `err instanceof Error ? err.message : String(err)` before reading `.message`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `as Foo` Type Assertion vs `val is Foo` Type Guard?",
+          "a": "`as Foo` forces the compiler to trust you with ZERO runtime check (lying silently if wrong!); a Type Guard runs genuine JavaScript checks at runtime.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does `\"prop\" in obj` narrow unions in TypeScript?",
+          "a": "Checks whether property key exists on the object, narrowing union types cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-generics-constraints",
+      "orderIndex": 4,
+      "title": "Generics, Constraints (`extends`) & `keyof` Lookup Safety",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Generics `<T>` parameterize types across functions, hooks, and React components without losing caller type inference (`useLocalStorage<Theme>(\"theme\", \"light\")` infers `Theme`!). Constrain `<T extends { id: string }>` when logic requires `.id`, and use `<T, K extends keyof T>(obj: T, key: K): T[K]` so typos in dynamic property lookups fail at compile time! Production pitfall: in `.tsx` files, single generic `<T>` looks like an opening JSX tag—write **`<T,>`** (trailing comma) or `<T extends unknown>` in arrow functions!",
+      "codeSnippet": "function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {\n  return items.map((item) => item[key]);\n}\n// In .tsx arrow functions add trailing comma: const Box = <T,>(props: ListProps<T>) => ...",
+      "spokenScript": "Generics allow utilities, API wrappers, and reusable React table or select components to stay type-safe across arbitrary domain shapes without resorting to any. Pairing constraints like T extends base interfaces with keyof K lookup parameters catches property typos right in the editor and keeps exact return types inferred—remembering only the trailing comma syntax <T,> inside TSX arrow functions so JSX parsing stays happy.",
+      "crossQuestions": [
+        {
+          "q": "Why does `const fn = <T>(x: T) => x` fail syntax in `.tsx` files yet work in `.ts`?",
+          "a": "JSX parses `<T>` as an unclosed JSX element; write `<T,>` or `<T extends unknown>` inside `.tsx`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `T[K]` indexed access type evaluate to when `K` is `\"id\" | \"score\"`?",
+          "a": "Returns the exact union of those property types (`string | number`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you type an API wrapper `apiFetch<T>(url): Promise<T>` cleanly?",
+          "a": "Caller specifies `apiFetch<DashboardResponse>(\"/api/progress/dashboard\")` so downstream components get complete typed autocomplete.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-utility-types",
+      "orderIndex": 5,
+      "title": "Built-in Utility Types: Pick, Omit, Partial, Required, Record & ReturnType",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Derive new DTOs from canonical domain types instead of duplicating fields manually: **`Partial<T>`** (all fields optional—PATCH payloads!), **`Required<T>`**, **`Readonly<T>`**, **`Pick<T, \"name\" | \"email\">`** (strict whitelist!), **`Omit<T, \"passwordHash\">`** (strip secrets!), **`Record<Priority, string>`** (exhaustive key map forcing every enum key to be mapped!), **`ReturnType<typeof fn>`**, and **`Awaited<ReturnType<typeof asyncFn>>`**! Production pitfall: using `Omit` blindly on a union type flattens union branches—distribute carefully or use `Pick`/`Exclude`!",
+      "codeSnippet": "const PRIORITY_BADGE: Record<'Must-Know' | 'High-Frequency', string> = {\n  'Must-Know': 'bg-rose-50 text-rose-700',\n  'High-Frequency': 'bg-amber-50 text-amber-700'\n}; // Missing any key triggers compile error!",
+      "spokenScript": "Instead of duplicating partial or response interfaces manually and watching them drift apart, I derive types from canonical source models using utility types: Partial for PATCH updates, Pick and Omit to project safe DTOs, Record to guarantee exhaustive style maps for every badge variant, and ReturnType or Awaited to infer types cleanly from service functions.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `Record<string, string>` and `Record<PriorityUnion, string>`?",
+          "a": "`string` allows any dynamic key (optional access safely with `noUncheckedIndexedAccess`), whereas a literal union requires EVERY member key to exist at compile time.",
+          "aHinglish": ""
+        },
+        {
+          "q": "`Omit<T, K>` vs `Exclude<U, K>`?",
+          "a": "`Omit` removes keys from an Object type; `Exclude` removes members from a Union type (`Exclude<\"a\" | \"b\" | \"c\", \"c\"> -> \"a\" | \"b\"`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does `Partial<T>` behave on deeply nested sub-objects?",
+          "a": "Only top-level fields become optional! Deep nested properties remain required unless mapped recursively (`DeepPartial<T>`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-react-props-events",
+      "orderIndex": 6,
+      "title": "Typing React Components: Children, Events, Refs & Polymorphic Props",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Avoid legacy `React.FC` ambiguity where `children` changed in React 18! Prefer explicit plain function signatures: `export function Card({ title, children }: CardProps)`. Type `children` cleanly as **`React.ReactNode`** (accepts JSX, strings, numbers, arrays, null—never `JSX.Element` which rejects strings/fragments!). Type form events explicitly: `React.ChangeEvent<HTMLInputElement>`, `React.FormEvent<HTMLFormElement>`, `React.MouseEvent<HTMLButtonElement>`. Spread native button HTML attributes safely via **`React.ComponentPropsWithoutRef<\"button\">`**! Production pitfall: omitting `type=\"button\"` or button attributes forces wrapper props boilerplate.",
+      "codeSnippet": "interface ButtonProps extends React.ComponentPropsWithoutRef<'button'> {\n  variant?: 'primary' | 'outline';\n  children: React.ReactNode;\n}\nexport function Button({ variant = 'primary', children, ...rest }: ButtonProps) {\n  return <button type=\"button\" {...rest}>{children}</button>;\n}",
+      "spokenScript": "In modern React with TypeScript, I write plain typed component functions instead of React.FC so generic components and React 18 children semantics stay explicit. I type children as React.ReactNode, extend React.ComponentPropsWithoutRef for native HTML wrappers like buttons or inputs to inherit disabled and aria props cleanly, and type event handlers with specific React.ChangeEvent or FormEvent parameters.",
+      "crossQuestions": [
+        {
+          "q": "Why prefer `React.ReactNode` over `JSX.Element` (`React.ReactElement`) for `children`?",
+          "a": "`ReactNode` accepts JSX elements, strings, numbers, fragments, booleans, and null; `ReactElement` rejects plain text like `<Button>Save</Button>`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `ComponentPropsWithoutRef<\"button\">` and `ComponentPropsWithRef<\"button\">`?",
+          "a": "`WithoutRef` avoids ref forwarding mismatch unless wrapping with `forwardRef` (React 18); in React 19 refs pass as normal props.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you type a `useRef` for a DOM `<input>` vs a mutable `timerId`?",
+          "a": "`useRef<HTMLInputElement | null>(null)` -> `.current` is read-only DOM ref; `useRef<number | null>(null)` -> `.current` is mutable!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-custom-hooks-as-const",
+      "orderIndex": 7,
+      "title": "Typing Custom Hooks & Tuple Inference (`as const`)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Returning `[value, setValue]` from a custom hook in TypeScript infers a wide mixed array `(string | ((v: string) => void))[]` by default—making destructuring error when calling `setValue()`! Fix cleanly by appending **`as const`** (`return [value, setValue] as const;`), locking an exact read-only tuple `[T, React.Dispatch<React.SetStateAction<T>>]`! Also `as const` turns config arrays (`const TABS = [\"understand\", \"speak\", \"practice\", \"test\"] as const; type Tab = typeof TABS[number];`) into exact literal unions as single source of truth! Production pitfall: widening `as const` forgets to update unions when adding a tab—`typeof TABS[number]` keeps runtime array & compile type synchronized forever!",
+      "codeSnippet": "const STAGES = ['understand', 'speak', 'practice', 'test'] as const;\ntype Stage = (typeof STAGES)[number]; // 'understand' | 'speak' | 'practice' | 'test'!\n\nfunction useToggle(init = false) {\n  const [on, setOn] = useState(init);\n  return [on, () => setOn((v) => !v)] as const; // Exact [boolean, () => void] tuple!\n}",
+      "spokenScript": "Two TypeScript idioms eliminate massive frontend duplication. First, appending as const on custom hook tuple returns locks exact positional types rather than widening into an ambiguous union array. Second, defining constant option arrays with as const lets me derive the TypeScript union automatically using typeof ARRAY[number], keeping runtime UI lists and compile-time types strictly in sync.",
+      "crossQuestions": [
+        {
+          "q": "What does `as const` do recursively on an object literal?",
+          "a": "Marks every nested field `readonly` and narrows strings/numbers down to exact literal types rather than wide `string`/`number`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `(typeof CONFIG)[keyof typeof CONFIG]` extract cleanly?",
+          "a": "Extracts the union of all value types inside a constant `as const` dictionary object.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why write explicit return types on complex public service functions even when inference works?",
+          "a": "Prevents accidental breaking return changes inside the function body from silently propagating far downstream into callers.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-satisfies-operator",
+      "orderIndex": 8,
+      "title": "The `satisfies` Operator (TS 4.9+): Validate Without Widening Types",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Annotating `const routes: Record<string, string | RegExp> = { home: \"/\" }` **widens** `routes.home` so calling `routes.home.toUpperCase()` errors because TS forgets `home` specifically was a `string`! Conversely, omitting annotation catches zero typo bugs! TypeScript 4.9 **`satisfies`** validates the shape against the target type **while preserving exact narrow inferred property types** (`routes.home` stays literal `\"/\"`, `routes.api` stays `RegExp`!). Production pitfall: using `: Record<string, ...>` forces ugly `as` casts later everywhere.",
+      "codeSnippet": "const themePalette = {\n  accent: '#15803D',\n  rgb: [21, 128, 61],\n} satisfies Record<string, string | number[]>;\n\nthemePalette.accent.toUpperCase(); // Works! Still known as exact string, NOT string | number[]!",
+      "spokenScript": "Before TypeScript 4.9, adding a broad Record annotation validated keys yet threw away exact property value precision, forcing type casts later. The satisfies operator validates that an object conforms to a contract while keeping its narrow literal inferences intact—letting string helpers work directly on known string entries without losing compile-time typos checks.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `const x: Type = val`, `val as Type`, and `val satisfies Type`?",
+          "a": "`: Type` widens variable to `Type`; `as Type` blindly coerces/lies if wrong; `satisfies Type` strictly checks conformity at compile time while keeping narrow inferred types.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can you combine `as const satisfies Config` together?",
+          "a": "YES! Ultra-powerful pattern: validates config shape cleanly AND freezes all exact nested literals readonly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does `satisfies` emit any extra JavaScript at runtime?",
+          "a": "Zero! Just like interfaces and generics, `satisfies` vanishes completely after TypeScript strips types.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-strict-tsconfig",
+      "orderIndex": 9,
+      "title": "Strict `tsconfig.json` Flags That Actually Prevent Bugs",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Shipping TypeScript with `strict: false` gives fake confidence while letting `null` crashes roam freely! Always enable **`\"strict\": true`** (`strictNullChecks`, `noImplicitAny`, `strictFunctionTypes`) PLUS two underrated flags: **`noUncheckedIndexedAccess: true`** (indexing `arr[0]` or `dict[slug]` accurately returns `T | undefined` instead of lying that `arr[99]` is definitely `T`!) and **`exactOptionalPropertyTypes: true`**. Production pitfall: forgetting `noUncheckedIndexedAccess` lets `topics[0].title` compile on an empty `[]` array and crash with `Cannot read properties of undefined` in production!",
+      "codeSnippet": "{\n  \"compilerOptions\": {\n    \"strict\": true,\n    \"noUncheckedIndexedAccess\": true, // arr[0] has type Topic | undefined!\n    \"isolatedModules\": true           // Mandatory for Vite/esbuild per-file transpiling!\n  }\n}",
+      "spokenScript": "TypeScript only catches real production null-pointer bugs when strict mode is turned on. Beyond strict: true, I always turn on noUncheckedIndexedAccess so indexing an array or dictionary forces explicit undefined checks instead of pretending missing keys exist, plus isolatedModules so Vite and esbuild can safely transpile single files quickly.",
+      "crossQuestions": [
+        {
+          "q": "Why does Vite require `\"isolatedModules\": true`?",
+          "a": "esbuild transpiles each `.ts` file independently in parallel without full cross-file type graphs, forbidding cross-file `const enum` tricks.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `type Foo = { x?: string }` with vs without `exactOptionalPropertyTypes`?",
+          "a": "Without it, passing `{ x: undefined }` passes silently; with it enabled, omitted optional properties forbid explicit `undefined` unless `string | undefined` is intended.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why avoid `enum` in modern TS Vite apps in favor of `as const` objects / string literal unions?",
+          "a": "Classic TS `enum` emits runtime IIFE objects, allows reverse-numeric pitfalls, and hurts tree-shaking; `as const` unions erase completely at compile time!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ts-runtime-validation",
+      "orderIndex": 10,
+      "title": "Compile-Time Types vs Runtime API Validation (Zod Inference)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "TypeScript vanishes completely when compiled to JavaScript in the browser! That means `res.json() as SkillDto` does **NOT** stop backend schema drifts or corrupted `localStorage` JSON from crashing components! Bridge compile-time & runtime with **Zod** (`const SkillSchema = z.object({ ... }); type SkillDto = z.infer<typeof SkillSchema>;`) so one schema validates unknown API/localStorage JSON at runtime AND derives the TypeScript interface automatically! Production pitfall: trusting `JSON.parse(localStorage.getItem(...)) as AppDb` crashes returning users cleanly on `v1 -> v2` upgrades unless validated safely!",
+      "codeSnippet": "import { z } from 'zod';\nconst ProgressSchema = z.object({ skillSlug: z.string(), mastered: z.boolean() });\ntype TopicProgress = z.infer<typeof ProgressSchema>; // Runtime + Compile single source!",
+      "spokenScript": "TypeScript types vanish at compile time, so casting network responses or localStorage payloads blindly with as offers zero protection against malformed backend payloads or schema version upgrades. In production frontends, I pair TypeScript with Zod schemas at API and storage boundaries—parsing unknown payloads safely at runtime while deriving exact static types cleanly via z.infer.",
+      "crossQuestions": [
+        {
+          "q": "Why do TypeScript interfaces NOT appear in `dist/*.js` Chrome DevTools?",
+          "a": "TypeScript performs complete type erasure during build—only executable JS remains.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Where should Zod runtime validation run vs pure TypeScript?",
+          "a": "Validate at untrusted system boundaries (user forms, API responses, URL params, localStorage), keeping internal component boundaries pure zero-cost TypeScript.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `z.infer<typeof S>` and `z.input<typeof S>`?",
+          "a": "`input` reflects raw pre-transform/pre-default input (`string` date); `infer` (`output`) reflects post-validation/coerced output (`Date`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "tsp-1",
+      "title": "Build Exhaustive Discriminated Union Reducer in TypeScript",
+      "difficulty": "Medium",
+      "prompt": "Model `QuizState` (`idle`, `answering`, `submitted`) and an exhaustive `quizReducer` failing compilation if any action is missed.",
+      "hint": "Check `action.type` via `switch` and call `assertNever(action)` in `default:`.",
+      "solution": "type Action =\n  | { type: 'SELECT'; quizId: string; option: string }\n  | { type: 'RETRY' };\n\nfunction assertNever(x: never): never { throw new Error('Unhandled action'); }\n\nfunction reducer(state: Record<string, string>, action: Action) {\n  switch (action.type) {\n    case 'SELECT': return { ...state, [action.quizId]: action.option };\n    case 'RETRY': return {};\n    default: return assertNever(action);\n  }\n}"
+    },
+    {
+      "id": "tsp-2",
+      "title": "Build Generic Typed `<DataTable<T>>` React Component",
+      "difficulty": "Medium",
+      "prompt": "Define `Column<T>` and `DataTable<T>` props so `renderCell` receives strictly typed `row: T` with full autocomplete.",
+      "hint": "Use `<T extends { id: string }>` generic component parameter (`<T extends { id: string },>` in TSX).",
+      "solution": "interface Column<T> { header: string; key: keyof T; render?: (row: T) => React.ReactNode; }\ninterface TableProps<T> { rows: T[]; columns: Column<T>[]; }\nexport function DataTable<T extends { id: string }>({ rows, columns }: TableProps<T>) {\n  return <table><tbody>{rows.map(r => <tr key={r.id}>{columns.map(c => <td key={String(c.key)}>{c.render ? c.render(r) : String(r[c.key])}</td>)}</tr>)}</tbody></table>;\n}"
+    },
+    {
+      "id": "tsp-3",
+      "title": "Write Type-Safe `useToggle` Custom Hook Returning Locked Tuple",
+      "difficulty": "Easy",
+      "prompt": "Ensure `const [open, toggle, setOpen] = useToggle(false);` preserves exact tuple element types.",
+      "hint": "Return `[value, toggle, setValue] as const`.",
+      "solution": "export function useToggle(initial = false) {\n  const [value, setValue] = useState<boolean>(initial);\n  const toggle = useCallback(() => setValue((v) => !v), []);\n  return [value, toggle, setValue] as const;\n}"
+    },
+    {
+      "id": "tsp-4",
+      "title": "Narrow `catch (err: unknown)` Safely Into User Error Message",
+      "difficulty": "Easy",
+      "prompt": "Write `extractErrorMessage(err: unknown): string` handling `Error`, structured `{ message: string }`, and plain strings cleanly without `any`.",
+      "hint": "Check `err instanceof Error`, `\"message\" in err`, and `typeof err === \"string\"`.",
+      "solution": "export function extractErrorMessage(err: unknown): string {\n  if (err instanceof Error) return err.message;\n  if (typeof err === 'string') return err;\n  if (typeof err === 'object' && err !== null && 'message' in err) {\n    return String((err as { message: unknown }).message);\n  }\n  return 'Unexpected error occurred.';\n}"
+    },
+    {
+      "id": "tsp-5",
+      "title": "Derive Safe Update & Public DTOs via Utility Types",
+      "difficulty": "Easy",
+      "prompt": "From `User { id: string; name: string; email: string; passwordHash: string }`, create `PublicUser` (no hash) and `ProfilePatch` (optional name/email only).",
+      "hint": "Use `Omit<User, \"passwordHash\">` and `Partial<Pick<User, \"name\" | \"email\">>`.",
+      "solution": "interface User { id: string; name: string; email: string; passwordHash: string; }\ntype PublicUser = Omit<User, 'passwordHash'>;\ntype ProfilePatch = Partial<Pick<User, 'name' | 'email'>>;"
+    },
+    {
+      "id": "tsp-6",
+      "title": "Validate Config Dictionary Using `as const satisfies`",
+      "difficulty": "Easy",
+      "prompt": "Define `ROUTES` ensuring every value has `{ path: string; requiresAuth: boolean }` while keeping exact literal `ROUTES.dashboard.path` types.",
+      "hint": "Append `as const satisfies Record<string, { path: string; requiresAuth: boolean }>`.",
+      "solution": "const ROUTES = {\n  dashboard: { path: '/', requiresAuth: false },\n  simulator: { path: '/simulator', requiresAuth: false },\n  profile: { path: '/me', requiresAuth: true },\n} as const satisfies Record<string, { path: string; requiresAuth: boolean }>;"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "tsq-1",
+      "question": "Why prefer `unknown` over `any` for API responses or `catch (err)` variables?",
+      "options": [
+        "`unknown` converts strings into numbers cleanly",
+        "`unknown` forces explicit narrowing/validation before property access, whereas `any` turns type checking completely off",
+        "`any` fails in Vite production builds",
+        "`unknown` works only on classes"
+      ],
+      "correctAnswer": "`unknown` forces explicit narrowing/validation before property access, whereas `any` turns type checking completely off",
+      "explanation": "`unknown` is top-type-safe; `any` disables compile-time guarantees."
+    },
+    {
+      "id": "tsq-2",
+      "question": "Why can an `interface` NOT express `type Priority = \"Must-Know\" | \"High-Frequency\"`?",
+      "options": [
+        "Interfaces cannot store strings",
+        "Interfaces describe object/function shapes only; unions, tuples, and primitives require `type` aliases",
+        "Unions require ES2025",
+        "Interfaces forbid hyphens"
+      ],
+      "correctAnswer": "Interfaces describe object/function shapes only; unions, tuples, and primitives require `type` aliases",
+      "explanation": "Use `type` for union/tuple compositions and `interface` when declaration merging or class contracts are needed."
+    },
+    {
+      "id": "tsq-3",
+      "question": "What does `noUncheckedIndexedAccess: true` in `tsconfig.json` change when indexing `topics[0]`?",
+      "options": [
+        "Nothing changes",
+        "Accurately types `topics[0]` as `Topic | undefined`, preventing runtime undefined crashes on empty arrays",
+        "Makes arrays immutable",
+        "Forbids `.map()`"
+      ],
+      "correctAnswer": "Accurately types `topics[0]` as `Topic | undefined`, preventing runtime undefined crashes on empty arrays",
+      "explanation": "Prevents assuming arbitrary array indices or Record keys always exist."
+    },
+    {
+      "id": "tsq-4",
+      "question": "Why append `as const` when returning `[value, toggle]` from a custom React hook?",
+      "options": [
+        "Prevents React re-renders",
+        "Preserves exact tuple position types `[boolean, () => void]` instead of widening into a mixed array `(boolean | (() => void))[]`",
+        "Freezes browser localStorage",
+        "Converts hook to async"
+      ],
+      "correctAnswer": "Preserves exact tuple position types `[boolean, () => void]` instead of widening into a mixed array `(boolean | (() => void))[]`",
+      "explanation": "Locked tuple inference gives clean destructuring without union casting."
+    },
+    {
+      "id": "tsq-5",
+      "question": "Why should React `children` props be typed as `React.ReactNode` instead of `JSX.Element`?",
+      "options": [
+        "`JSX.Element` forbids strings, numbers, fragments, arrays, and `null`, whereas `ReactNode` supports all valid JSX children",
+        "`ReactNode` disables strict null checks",
+        "`JSX.Element` is removed in React 18",
+        "Performance is 10x faster"
+      ],
+      "correctAnswer": "`JSX.Element` forbids strings, numbers, fragments, arrays, and `null`, whereas `ReactNode` supports all valid JSX children",
+      "explanation": "`<Card>Hello</Card>` fails compilation if `children` is typed strictly as `JSX.Element`."
+    },
+    {
+      "id": "tsq-6",
+      "question": "What problem does the TypeScript `satisfies` operator solve over `: Record<string, string | number>`?",
+      "options": [
+        "Runs runtime Zod checks automatically",
+        "Validates object keys/values against the target contract WITHOUT widening away narrow literal property types",
+        "Deletes unused keys at runtime",
+        "Makes objects mutable"
+      ],
+      "correctAnswer": "Validates object keys/values against the target contract WITHOUT widening away narrow literal property types",
+      "explanation": "`satisfies` combines structural contract validation with exact narrow inference."
+    },
+    {
+      "id": "tsq-7",
+      "question": "Why add a trailing comma `<T,>` inside generic arrow functions in `.tsx` files (`const Box = <T,>(...) => ...`)?",
+      "options": [
+        "Indicates optional prop",
+        "Stops JSX parser from mistaking `<T>` for an opening JSX HTML element tag",
+        "Enables `React.memo`",
+        "Compiles faster"
+      ],
+      "correctAnswer": "Stops JSX parser from mistaking `<T>` for an opening JSX HTML element tag",
+      "explanation": "`<T,>` or `<T extends unknown>` disambiguates generic parameters from JSX syntax."
+    },
+    {
+      "id": "tsq-8",
+      "question": "What does `Record<Priority, string>` guarantee over `Record<string, string>`?",
+      "options": [
+        "Faster JSON serialization",
+        "Compile-time error if ANY member of the `Priority` union is missing from the lookup map",
+        "Prevents string mutation at runtime",
+        "Sorts keys alphabetically"
+      ],
+      "correctAnswer": "Compile-time error if ANY member of the `Priority` union is missing from the lookup map",
+      "explanation": "Exhaustive union keys catch forgotten badge styles immediately."
+    },
+    {
+      "id": "tsq-9",
+      "question": "Which utility type cleanly strips `passwordHash` from `User` to produce `PublicUser`?",
+      "options": [
+        "Partial<User, \"passwordHash\">",
+        "Omit<User, \"passwordHash\">",
+        "Exclude<User, \"passwordHash\">",
+        "Readonly<User>"
+      ],
+      "correctAnswer": "Omit<User, \"passwordHash\">",
+      "explanation": "`Omit<ObjectType, Keys>` removes specified keys from an interface/object."
+    },
+    {
+      "id": "tsq-10",
+      "question": "Why does `const user = await res.json() as User` NOT protect against malformed server payloads?",
+      "options": [
+        "Vite skips async functions",
+        "TypeScript types erase completely at compile time—`as User` performs zero runtime checks; use Zod/runtime guards for external data",
+        "`as` throws TypeError automatically",
+        "JSON.parse validates interfaces natively"
+      ],
+      "correctAnswer": "TypeScript types erase completely at compile time—`as User` performs zero runtime checks; use Zod/runtime guards for external data",
+      "explanation": "Always validate untrusted network/storage boundaries at runtime."
+    },
+    {
+      "id": "tsq-11",
+      "question": "How does TypeScript exhaustive checking with `never` catch unhandled cases in a `switch (state.status)`?",
+      "options": [
+        "At runtime when browser loads",
+        "Passing `state` into `(x: never) => { ... }` inside `default:` triggers a compile error whenever any union branch remains unhandled",
+        "It logs warnings to console",
+        "Uses `StrictMode`"
+      ],
+      "correctAnswer": "Passing `state` into `(x: never) => { ... }` inside `default:` triggers a compile error whenever any union branch remains unhandled",
+      "explanation": "Once all known branches are matched, only `never` remains—so adding a new union member breaks compile cleanly wherever missed!"
+    },
+    {
+      "id": "tsq-12",
+      "question": "Why do many modern Vite + React + TS codebases prefer `as const` union objects over TypeScript `enum`?",
+      "options": [
+        "Enums cannot store numbers",
+        "`as const` objects & literal unions erase cleanly at compile time for zero runtime IIFE overhead and cleaner tree-shaking",
+        "Enums break CSS modules",
+        "TypeScript 5 removed enums"
+      ],
+      "correctAnswer": "`as const` objects & literal unions erase cleanly at compile time for zero runtime IIFE overhead and cleaner tree-shaking",
+      "explanation": "String literal unions also pass ergonomic plain string values directly without importing enum objects."
+    }
+  ]
+}

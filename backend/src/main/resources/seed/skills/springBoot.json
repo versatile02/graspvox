@@ -1,0 +1,682 @@
+{
+  "id": "spring-boot-rest",
+  "slug": "spring-boot-rest",
+  "name": "Spring Boot & REST APIs",
+  "paths": [
+    "java-full-stack",
+    "backend"
+  ],
+  "orderIndex": 3,
+  "description": "IoC & DI, Bean Lifecycle/Scopes, Auto-Configuration, Layered REST design, @Valid DTOs, Global Exception Handling, Filters/Interceptors/AOP, Profiles & Actuator.",
+  "topics": [
+    {
+      "id": "sb-ioc-di",
+      "orderIndex": 1,
+      "title": "IoC Container & Constructor vs Field Dependency Injection",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Inversion of Control (IoC) shifts object creation and wiring from your business code into Spring's `ApplicationContext`. Constructor Injection (injecting dependencies via constructor args, optional `@Autowired` when 1 constructor exists) guarantees immutable `final` fields, fails fast at startup if dependencies are missing, exposes circular dependencies immediately, and lets pure unit tests call `new OrderService(mockRepo)` without booting Spring. Production pitfall: `@Autowired` **Field Injection** hides tight coupling, breaks `final` immutability, makes plain unit testing messy, and throws late `NullPointerException` when instantiated manually.",
+      "codeSnippet": "@Service\n@RequiredArgsConstructor // Generates constructor for all private final fields!\npublic class OrderService {\n    private final OrderRepository orderRepository;\n    private final PaymentClient paymentClient;\n}",
+      "spokenScript": "Inversion of Control means Spring's ApplicationContext instantiates, wires, and manages component lifecycles instead of classes hardcoding new dependencies. Among constructor, setter, and field injection, I always use Constructor Injection: it keeps collaborators private final, guarantees a bean is never constructed in a half-initialized state, catches circular dependencies right at boot, and makes JUnit unit tests fast because I can pass Mockito mocks straight into the constructor.",
+      "crossQuestions": [
+        {
+          "q": "ApplicationContext vs BeanFactory?",
+          "a": "BeanFactory is the basic lazy container; ApplicationContext extends it adding eager singleton instantiation at startup, AOP integration, i18n, and Spring Boot event publishing.",
+          "aHinglish": "Default scope Singleton hota hai (ek ApplicationContext mein ek shared bean instance). Isliye beans stateless honi chahiye."
+        },
+        {
+          "q": "How do you fix `BeanCurrentlyInCreationException` (circular dependency A <-> B)?",
+          "a": "Refactor shared logic into a third Service C (best), use `@Lazy` on one constructor parameter temporarily, or publish Spring application events.",
+          "aHinglish": "Ek implementation par @Primary lagao ya injection point par @Qualifier(\"beanName\") specify karo."
+        },
+        {
+          "q": "What happens if two beans implement the same interface `PaymentGateway`?",
+          "a": "Spring throws `NoUniqueBeanDefinitionException` at startup unless disambiguated with `@Primary` or `@Qualifier(\"stripe\")`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Normal code mein aap khud `new Service()` banate ho. IoC (Inversion of Control) mein Spring ka ApplicationContext aapke liye objects (Beans) banata aur manage karta hai. Constructor Injection best hai kyunki dependencies `final` reh sakti hain, non-null rehti hain, aur unit testing mein mock pass karna aasaan hota hai.",
+      "spokenScriptHinglish": "IoC object creation ka control Spring ApplicationContext ko deta hai, aur DI beans ko inject karta hai. Constructor Injection gold standard hai kyunki fields final rehti hain, circular dependencies startup par pakdi jaati hain, aur JUnit testing easy hoti hai."
+    },
+    {
+      "id": "sb-bean-lifecycle-scopes",
+      "orderIndex": 2,
+      "title": "Bean Lifecycle & Bean Scopes (singleton, prototype, request)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "A Spring Bean progresses through: Instantiation -> Populate Properties -> `BeanPostProcessor.postProcessBeforeInitialization` (e.g. `@PostConstruct`) -> InitializingBean / custom init -> `postProcessAfterInitialization` (where Spring wraps `@Transactional`/`@Async` AOP proxies!) -> Active -> `@PreDestroy` on graceful shutdown. Default scope is **`singleton`** (one instance per `ApplicationContext`, NOT per JVM!). Other scopes: **`prototype`** (new instance every injection), **`request`** / **`session`** (web-aware). Production pitfall: injecting a `prototype` or `request`-scoped bean directly into a `singleton` Service creates ONLY ONE instance at startup—use `ScopedProxyMode.TARGET_CLASS` or `ObjectProvider<T>` to resolve dynamically!",
+      "codeSnippet": "@Component\npublic class CacheWarmer {\n    @PostConstruct void init() { /* Runs AFTER DI completes! */ }\n    @PreDestroy void cleanup() { /* Runs on SIGTERM graceful shutdown */ }\n}",
+      "spokenScript": "By default, Spring beans use singleton scope—meaning one shared stateless instance per ApplicationContext, which is why controllers and services must never store per-user mutable state in instance fields. During startup, Spring instantiates the bean, injects dependencies, runs @PostConstruct initialization, and applies BeanPostProcessors to wrap AOP proxies like @Transactional. A classic trap is injecting a request or prototype bean directly into a singleton; unless you wrap it with a scoped proxy or ObjectProvider, the singleton freezes the very first instance forever.",
+      "crossQuestions": [
+        {
+          "q": "Why do `prototype` beans NOT trigger `@PreDestroy` callbacks?",
+          "a": "Spring creates and hands prototype beans to the caller without tracking their lifetimes afterward, so the caller owns cleanup.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Spring Singleton vs Gang-of-Four Singleton?",
+          "a": "GoF Singleton guarantees one instance per ClassLoader; Spring Singleton guarantees one bean per bean-id inside an `ApplicationContext`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why must `@Transactional` proxy creation happen in `postProcessAfterInitialization`?",
+          "a": "So dependencies and `@PostConstruct` run cleanly before wrapping the bean in an AOP interceptor proxy.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-autoconfig",
+      "orderIndex": 3,
+      "title": "@SpringBootApplication Internals & Conditional Auto-Configuration",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "`@SpringBootApplication` combines three annotations: `@SpringBootConfiguration` (marks `@Configuration`), `@ComponentScan` (scans current package & subpackages), and `@EnableAutoConfiguration`. Auto-configuration reads `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` and conditionally registers Tomcat, Jackson, DataSource, or Security ONLY when classpath classes & properties match (`@ConditionalOnClass`, `@ConditionalOnMissingBean`, `@ConditionalOnProperty`). Production pitfall: placing `@SpringBootApplication` inside a nested subpackage (`com.app.web`) instead of root `com.app` silently skips scanning `@Service` / `@Repository` beans in `com.app.service`!",
+      "codeSnippet": "@AutoConfiguration\n@ConditionalOnClass(DataSource.class)\n@ConditionalOnMissingBean(DataSource.class) // Backs off cleanly if YOU define custom DataSource!\npublic class CustomDataSourceAutoConfig { /* ... */ }",
+      "spokenScript": "@SpringBootApplication combines @SpringBootConfiguration, @ComponentScan, and @EnableAutoConfiguration. Under the hood, Auto-Configuration scans registered configuration classes and inspects the classpath and properties using guards like @ConditionalOnClass and @ConditionalOnMissingBean—automatically configuring HikariCP, Jackson, or Tomcat if present, yet backing off cleanly whenever you define your own custom @Bean. Always keep the main Application class in the root package so ComponentScan catches every layer.",
+      "crossQuestions": [
+        {
+          "q": "How do you inspect WHY an auto-configuration fired or didn't fire at boot?",
+          "a": "Run with `--debug` (Condition Evaluation Report) or inspect Spring Boot Actuator `/actuator/conditions`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `@Configuration` (`proxyBeanMethods = true`) vs `@Component`?",
+          "a": "`@Configuration` CGLIB-proxies `@Bean` method calls so inter-bean calls return the exact shared singleton instead of invoking `new` again (`@Component` lightweight mode skips CGLIB).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you exclude a specific auto-config like `SecurityAutoConfiguration`?",
+          "a": "`@SpringBootApplication(exclude = { SecurityAutoConfiguration.class })`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-annotations",
+      "orderIndex": 4,
+      "title": "Stereotypes: @Component, @Service, @Repository & @RestController",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`@Component` is the generic base stereotype; `@Service`, `@Repository`, and `@Controller` are specialized meta-annotations discovered via component scanning. `@Controller` returns view template names (Thymeleaf) unless paired with `@ResponseBody`; `@RestController` combines `@Controller + @ResponseBody` to serialize return objects directly to JSON via Jackson `HttpMessageConverter`. Crucially, `@Repository` activates Spring's `PersistenceExceptionTranslationPostProcessor` to translate vendor SQL errors into Spring's portable `DataAccessException` hierarchy! Production pitfall: exposing raw `@Controller` on a JSON endpoint without `@ResponseBody` throws `TemplateInputException: Error resolving template`.",
+      "codeSnippet": "@RestController // = @Controller + @ResponseBody\n@RequestMapping(\"/api/skills\")\npublic class SkillController {\n    @GetMapping(\"/{slug}\")\n    public ResponseEntity<SkillDto> get(@PathVariable String slug) { ... }\n}",
+      "spokenScript": "While @Component, @Service, and @Repository all register beans during component scanning, they clarify architectural intent and add framework hooks. @RestController combines @Controller with @ResponseBody so Jackson serializes DTOs straight to JSON HTTP responses. Importantly, @Repository isn't merely cosmetic—it triggers Spring exception translation to turn raw JDBC or Hibernate exceptions into unified Spring DataAccessExceptions.",
+      "crossQuestions": [
+        {
+          "q": "Can `@Bean` and `@Component` both register beans—when to pick `@Bean`?",
+          "a": "Use `@Component` on classes you write; use `@Bean` inside `@Configuration` for third-party library classes you cannot annotate (like `ObjectMapper` or `RestTemplate`).",
+          "aHinglish": "@Component apni likhi class par lagta hai auto-scan ke liye, jabki @Bean @Configuration class ke method par lagta hai third-party objects register karne ke liye."
+        },
+        {
+          "q": "What component turns Java DTOs into HTTP JSON responses?",
+          "a": "Spring MVC `HttpMessageConverter` (specifically `MappingJackson2HttpMessageConverter` when Jackson is on the classpath).",
+          "aHinglish": "@Controller view template return karta hai, jabki @RestController (@Controller + @ResponseBody) response seedha JSON mein serialize karta hai."
+        },
+        {
+          "q": "Why does Spring Data JPA `JpaRepository` interface work without `@Repository`?",
+          "a": "`SimpleJpaRepository` (its runtime proxy target) is already annotated with `@Repository` internally!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "@SpringBootApplication teen cheezon ka combo hai: @Configuration, @EnableAutoConfiguration (classpath dekh kar Tomcat/Jackson auto-setup karta hai), aur @ComponentScan. @RestController, @Service aur @Repository specialized @Component beans hain jo layers ko clean aur meaningful banati hain.",
+      "spokenScriptHinglish": "@SpringBootApplication configuration, auto-configuration aur component scan combine karta hai. @RestController JSON return karta hai, @Service business logic rakhta hai, @Repository SQL exceptions translate karta hai, aur third-party classes ke liye @Configuration mein @Bean use karte hain."
+    },
+    {
+      "id": "sb-layered-arch",
+      "orderIndex": 5,
+      "title": "Controller -> Service -> Repository Layered Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Keep strict separation of concerns: **Controller** parses HTTP/paths/validation and maps HTTP status codes (`0` SQL/business logic); **Service** orchestrates business invariants, `@Transactional` boundaries, and external API clients; **Repository** runs persistence queries cleanly. Never return JPA `@Entity` objects from Controllers! Map entities to DTOs (`UserProfileDto`) inside Service. Production pitfall: leaking `@Entity` straight out of `@RestController` exposes `passwordHash`, fails with `LazyInitializationException` during Jackson serialization, or triggers infinite JSON loops on bidirectional `@OneToMany/@ManyToOne`!",
+      "codeSnippet": "// Controller stays thin (HTTP + DTO only):\n@PostMapping(\"/topic\")\npublic ResponseEntity<TopicProgressResponse> toggle(\n        @AuthenticationPrincipal UserPrincipal user,\n        @Valid @RequestBody TopicProgressRequest req) {\n    return ResponseEntity.ok(progressService.upsertTopicProgress(user.getUserId(), req));\n}",
+      "spokenScript": "I maintain strict three-layer boundaries: Controllers handle only HTTP routing, request validation, and status codes; Services hold all business invariants and @Transactional boundaries; Repositories handle database access cleanly. I never expose raw JPA Entities from REST endpoints because doing so risks leaking sensitive columns like passwordHash, triggers LazyInitializationException during Jackson serialization, and creates mass-assignment security vulnerabilities.",
+      "crossQuestions": [
+        {
+          "q": "Why does returning an Entity on `@RequestBody` create a \"Mass Assignment\" vulnerability?",
+          "a": "An attacker can inject `\"role\": \"ADMIN\"` or `\"isVerified\": true` in JSON and Jackson binds it directly onto your persistent entity unless restricted by a strict DTO.",
+          "aHinglish": "Hamesha Service layer mein! Ek business action mein multiple repository calls ek saath commit ya rollback hone chahiye."
+        },
+        {
+          "q": "Where should `@Transactional` live—Controller or Service?",
+          "a": "Service layer, covering the smallest atomic business unit (and NEVER spanning slow external HTTP API calls!).",
+          "aHinglish": "ResponseEntity<T> HTTP status code (201 Created, 204 No Content), headers, aur body par full control deta hai."
+        },
+        {
+          "q": "How do you handle clean Entity <-> DTO mapping in large apps?",
+          "a": "Plain explicit Java `record` mapper methods or compile-time MapStruct (avoiding slow runtime reflection mappers in hot loops).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Restaurant ki tarah samjho: Controller waiter hai (HTTP request validate karta hai, DTO leta hai, status code deta hai—zero business logic). Service chef hai (business rules aur @Transactional handle karta hai). Repository pantry manager hai (JpaRepository ke through database queries chalata hai).",
+      "spokenScriptHinglish": "Main Spring Boot APIs ko Controller, Service, aur Repository mein divide karta hoon. Controller HTTP aur validation handle karta hai, Service business logic aur @Transactional boundaries rakhta hai, aur Repository database queries isolate karta hai."
+    },
+    {
+      "id": "sb-rest-idempotency",
+      "orderIndex": 6,
+      "title": "REST Semantics: HTTP Methods, Status Codes & Idempotency",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Design predictable APIs: `GET` (safe & idempotent -> 200), `POST` (create/action, NOT idempotent -> 201 Created), `PUT` (full replace, idempotent -> 200/204), `PATCH` (partial update -> 200), `DELETE` (remove -> 204 No Content). Status codes: `400` Bad Request (validation), `401` Unauthorized (missing/bad JWT), `403` Forbidden (authenticated without permission), `404` Not Found, `409` Conflict (duplicate email), `429` Too Many Requests, `500` Internal Error. Production pitfall: retrying timed-out `POST /payments` without an **`Idempotency-Key`** charges customers twice—store idempotency keys uniquely in PostgreSQL/Redis!",
+      "codeSnippet": "@PostMapping(\"/register\")\npublic ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest req) {\n    return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(req)); // 201!\n}",
+      "spokenScript": "Good REST APIs honor HTTP semantics strictly: GET, PUT, and DELETE are idempotent so safe retries produce the same server state, while POST creates resources and returns 201 Created. I map errors consistently—400 for input validation, 401 when JWT auth fails, 403 when permission lacks, 409 for duplicate email conflicts, and 429 for rate limits. For non-idempotent money or write POST endpoints, I enforce an Idempotency-Key header so network retries never charge a user twice.",
+      "crossQuestions": [
+        {
+          "q": "`PUT` vs `PATCH`?",
+          "a": "PUT replaces the entire resource representation (missing fields reset to null/default); PATCH applies a partial delta to specified fields only.",
+          "aHinglish": ""
+        },
+        {
+          "q": "401 Unauthorized vs 403 Forbidden?",
+          "a": "401 means you are unauthenticated (missing/invalid credentials); 403 means the server knows who you are, but you lack permission for that resource.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why use Pagination (`?page=0&size=20&sort=orderIndex,asc`) instead of `findAll()`?",
+          "a": "Unbounded queries crash JVM heap and saturate DB bandwidth once tables reach hundreds of thousands of rows.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-request-binding-valid",
+      "orderIndex": 7,
+      "title": "Request Binding (@PathVariable, @RequestParam, @RequestBody) & @Valid",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Use `@PathVariable` to identify a resource (`/skills/{slug}`), `@RequestParam` for optional filters/pagination (`?difficulty=Medium&page=0`), and `@RequestBody` for JSON payloads deserialized by Jackson. Pair `@Valid` on controller params with Bean Validation annotations (`@NotBlank`, `@Email`, `@Size`, `@Min`) inside Request DTO records so invalid payloads bounce cleanly at `400 Bad Request` before hitting Service logic! Production pitfall: forgetting `@Valid` makes `@NotBlank` / `@Email` on your DTO completely ignored silently by Spring!",
+      "codeSnippet": "public record RegisterRequest(\n    @NotBlank(message = \"Name required\") String name,\n    @Email(message = \"Invalid email\") @NotBlank String email,\n    @Size(min = 6, max = 100) @NotBlank String password\n) {}\n// Controller: register(@Valid @RequestBody RegisterRequest req)",
+      "spokenScript": "I follow clear URI binding conventions: @PathVariable identifies hierarchical resources like /skills/{slug}, @RequestParam handles filtering or pagination queries, and @RequestBody parses JSON DTOs. Adding @Valid triggers Jakarta Bean Validation annotations like @NotBlank, @Email, and @Size right at the controller boundary, throwing MethodArgumentNotValidException before corrupt data ever reaches services or SQL. Never forget @Valid on the parameter, otherwise constraints sit silently unexecuted.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `@Valid` and Spring `@Validated`?",
+          "a": "`@Valid` is standard Jakarta validation supporting nested `@Valid` object graphs; `@Validated` adds Spring Validation Groups (`Create.class`, `Update.class`) and class-level parameter validation.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you validate query/path parameters like `@Min(1) @PathVariable int id`?",
+          "a": "Annotate the Controller class itself with `@Validated` so Spring AOP intercepts parameter constraints and throws `ConstraintViolationException`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if JSON contains an unknown field not in the Java DTO?",
+          "a": "Spring Boot disables `FAIL_ON_UNKNOWN_PROPERTIES` by default so backward-compatible extra client fields are ignored safely.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-global-exception",
+      "orderIndex": 8,
+      "title": "Global Exception Handling with @RestControllerAdvice",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Scattered `try/catch` blocks inside 30 controller endpoints duplicate error JSON formatting and leak raw Java stack traces. Centralize error handling inside a `@RestControllerAdvice` class with `@ExceptionHandler` methods mapping domain exceptions (`ApiException`, `MethodArgumentNotValidException`, `DataIntegrityViolationException`) into one uniform error DTO (`timestamp`, `status`, `error`, `message`). Production pitfall: leaking raw `ex.getMessage()` on `SQLException` exposes PostgreSQL table names and schema hints to attackers—log the stack trace server-side and return a clean safe message client-side!",
+      "codeSnippet": "@RestControllerAdvice\npublic class GlobalExceptionHandler {\n    @ExceptionHandler(MethodArgumentNotValidException.class)\n    public ResponseEntity<ApiErrorResponse> handleValid(MethodArgumentNotValidException ex) {\n        String msg = ex.getBindingResult().getFieldErrors().stream()\n            .map(FieldError::getDefaultMessage).collect(Collectors.joining(\"; \"));\n        return ResponseEntity.badRequest().body(new ApiErrorResponse(..., 400, \"Bad Request\", msg));\n    }\n}",
+      "spokenScript": "Instead of duplicating try-catch blocks across every controller, I centralize HTTP error translation using @RestControllerAdvice and typed @ExceptionHandler methods. Validation errors return structured 400 details, custom ApiExceptions return their designated status code, and unexpected 500 errors log full traces on the server while returning a clean sanitized JSON payload so internal SQL schema details never leak to browsers.",
+      "crossQuestions": [
+        {
+          "q": "`@ControllerAdvice` vs `@RestControllerAdvice`?",
+          "a": "`@RestControllerAdvice` combines `@ControllerAdvice + @ResponseBody` so returned error DTOs serialize straight to JSON.",
+          "aHinglish": "@RestControllerAdvice mein @ResponseBody built-in hota hai isliye response automatically JSON mein serialize hota hai, jabki @ControllerAdvice view names expect karta hai."
+        },
+        {
+          "q": "Do exceptions thrown inside a Servlet `Filter` (like `JwtAuthenticationFilter`) reach `@RestControllerAdvice`?",
+          "a": "NO! Filters run BEFORE DispatcherServlet, so Filter exceptions bypass `@RestControllerAdvice` unless delegated to `HandlerExceptionResolver` or handled via `AuthenticationEntryPoint`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle RFC 7807 ProblemDetails natively in Spring Boot 3?",
+          "a": "Return Spring 6's built-in `ProblemDetail` (`spring.mvc.problemdetails.enabled=true`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Har controller mein try-catch likhne se code ganda aur duplicate hota hai. @RestControllerAdvice poore app ke liye ek central error catcher hai—yeh @ExceptionHandler methods ke zariye har exception ko ek clean, predictable JSON error format mein convert karta hai.",
+      "spokenScriptHinglish": "@RestControllerAdvice poore application ke exceptions ko ek jagah handle karta hai. Custom ResourceNotFoundException ke liye 404, validation ke liye 400, aur unexpected errors ke liye safe 500 JSON return karke stack traces hide rakhta hai."
+    },
+    {
+      "id": "sb-filters-interceptors-aop",
+      "orderIndex": 9,
+      "title": "Servlet Filters vs HandlerInterceptors vs Spring AOP",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Request execution order: **Servlet Filter** (Tomcat/Servlet container level — runs BEFORE `DispatcherServlet` and Spring Security; wraps raw `HttpServletRequest`/`Response` for CORS, JWT auth, GZip, request IDs) -> **DispatcherServlet** -> **HandlerInterceptor** (Spring MVC level — knows which `@Controller` method/`HandlerMethod` runs via `preHandle`/`postHandle`/`afterCompletion`) -> **Spring AOP `@Aspect`** (Spring Bean method level — sees typed Java args/return values for `@Transactional`, audit timing, caching). Production pitfall: modifying `HttpServletRequest` body inside a Filter consumes the InputStream once so the Controller hits `Required request body is missing` unless wrapped in `ContentCachingRequestWrapper`!",
+      "codeSnippet": "Client -> Servlet Filter (Security/JWT/CORS)\n       -> DispatcherServlet\n       -> HandlerInterceptor (preHandle)\n       -> Spring AOP Proxy (@Transactional / @Around)\n       -> Controller / Service Method",
+      "spokenScript": "All three intercept execution at different architectural layers. Servlet Filters sit outside DispatcherServlet at the container level, making them ideal for Spring Security, JWT parsing, and CORS before Spring MVC routing starts. HandlerInterceptors sit inside DispatcherServlet with visibility into target controller methods for request logging or tenant headers. Spring AOP wraps any bean method inside Service or Repository layers—powering @Transactional, metrics, and retries with full access to Java arguments.",
+      "crossQuestions": [
+        {
+          "q": "Why does Spring Security use Servlet Filters instead of HandlerInterceptors?",
+          "a": "Security must guard ALL endpoints (including static resources, Actuator, and unmatched paths) before MVC handlers are ever resolved.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does `afterCompletion` in a HandlerInterceptor still run if the Controller throws an exception?",
+          "a": "Always! Unlike `postHandle` (skipped on exception), `afterCompletion` behaves like `finally` for cleanup like clearing `ThreadLocal`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why use `OncePerRequestFilter` instead of plain `Filter` for JWT validation?",
+          "a": "Servlet forwards/error dispatches can invoke a plain `Filter` multiple times per HTTP request; `OncePerRequestFilter` guarantees execution strictly once.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-aop-proxies",
+      "orderIndex": 10,
+      "title": "Spring AOP Internals: JDK Dynamic Proxy vs CGLIB & Self-Invocation",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "Theory",
+      "concept": "Spring AOP creates dynamic proxies wrapping target beans to weave cross-cutting concerns (`@Transactional`, `@Cacheable`, `@Async`). Spring Boot 2+/3 defaults to **CGLIB subclass proxies** (subclassing your bean class via bytecode generation) instead of JDK interface-only proxies. Production pitfall: **Self-Invocation** (`this.helperMethod()` calling an `@Transactional` or `@Async` method inside the SAME class) calls the raw target instance directly, **bypassing the AOP proxy completely**! Also `final` classes/methods and `private` methods cannot be proxied by CGLIB.",
+      "codeSnippet": "@Service\npublic class SyncService {\n    public void outer() {\n        this.innerAsync(); // TRAP! Self-invocation bypasses proxy -> runs SYNCHRONOUSLY!\n    }\n    @Async public void innerAsync() { /* Must live in separate injected Bean! */ }\n}",
+      "spokenScript": "Spring implements features like @Transactional, @Async, and @Cacheable by wrapping beans in CGLIB dynamic subclass proxies at startup. Because interception only triggers when external callers cross the proxy boundary, two subtle bugs happen often: marking a service class or method final/private blocks CGLIB overriding, and calling this.method() from another method in the same class bypasses the proxy completely—silently skipping transactions or async execution.",
+      "crossQuestions": [
+        {
+          "q": "How do you fix a self-invocation bypass cleanly?",
+          "a": "Extract the `@Transactional`/`@Async` method into a separate collaborator bean and inject it via constructor.",
+          "aHinglish": ""
+        },
+        {
+          "q": "JDK Dynamic Proxy vs CGLIB Proxy?",
+          "a": "JDK Proxy implements Java interfaces via `java.lang.reflect.Proxy`; CGLIB generates a runtime subclass of concrete classes (works without interfaces).",
+          "aHinglish": ""
+        },
+        {
+          "q": "`@Before` vs `@Around` advice?",
+          "a": "`@Around` controls whether `ProceedingJoinPoint.proceed()` even runs, times execution, catches exceptions, and modifies return values.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-profiles-config",
+      "orderIndex": 11,
+      "title": "Externalized Config, Profiles & Type-Safe @ConfigurationProperties",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Follow 12-Factor App principles: ship ONE immutable JAR across `dev`, `test`, and `prod`, activating environment config via `SPRING_PROFILES_ACTIVE=prod` (`application-prod.properties`) and environment variables (`${DATABASE_URL}`). Bind grouped configs cleanly using `@ConfigurationProperties(prefix = \"app\")` instead of scattering fragile `@Value(\"${...}\")` strings everywhere, pairing with `@Validated` so boot fails immediately if a required secret is malformed! Production pitfall: committing real `.env` secrets or production DB URLs into `application.properties` exposes credentials in Git history forever.",
+      "codeSnippet": "@ConfigurationProperties(prefix = \"app\")\npublic class AppProperties {\n    private Jwt jwt = new Jwt(); // Type-safe IDE autocomplete & validation!\n}",
+      "spokenScript": "For environment-specific behavior across local dev, H2 integration tests, and Neon PostgreSQL production, I use Spring Profiles combined with environment variables so one Docker artifact promotes across every stage untouched. Instead of scattering @Value strings across dozens of services, I bind config groups into type-safe @ConfigurationProperties classes with validation—never committing secrets into application.properties.",
+      "crossQuestions": [
+        {
+          "q": "What is Spring Boot property precedence order?",
+          "a": "CLI args & OS Environment Variables override external config files, which override `application-{profile}.properties`, which override packaged `application.properties`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Advantage of `@ConfigurationProperties` over `@Value`?",
+          "a": "Type safety, relaxed binding (`AI_DAILY_LIMIT` -> `ai.dailyLimit`), Bean Validation support (`@NotBlank`), and clean nested grouping.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `spring.jpa.open-in-view=false` fix in production?",
+          "a": "Prevents controllers from holding a live HikariCP DB connection open across JSON rendering, catching N+1/Lazy bugs early!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-actuator-observability",
+      "orderIndex": 12,
+      "title": "Spring Boot Actuator, Health Probes, Structured Logging & Metrics",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "`spring-boot-starter-actuator` exposes `/actuator/health` (DB, Redis, Disk checks plus Kubernetes `/health/liveness` vs `/health/readiness`), `/actuator/metrics` (Micrometer JVM GC, HikariCP pool saturation, HTTP P95 latency), and `/actuator/prometheus`. Use SLF4J **MDC (Mapped Diagnostic Context)** to attach `traceId` / `requestId` automatically to every log line per request! Production pitfall: setting `management.endpoints.web.exposure.include=*` publicly without Spring Security leaks `/actuator/env`, `/actuator/beans`, and `/actuator/heapdump` to the open internet!",
+      "codeSnippet": "management.endpoints.web.exposure.include=health,metrics,prometheus\nmanagement.endpoint.health.probes.enabled=true # K8s /liveness & /readiness",
+      "spokenScript": "Production Spring Boot services rely on Actuator and Micrometer for observability: Kubernetes uses readiness and liveness probes on /actuator/health before routing traffic, while Micrometer feeds HTTP latency percentiles and HikariCP connection pool metrics into Prometheus/Grafana. Always expose only safe endpoints like health and prometheus unless protected by admin auth—exposing /actuator/env or /heapdump publicly is a classic security breach.",
+      "crossQuestions": [
+        {
+          "q": "Liveness probe vs Readiness probe?",
+          "a": "Liveness tells Kubernetes to restart a frozen container; Readiness temporarily stops sending traffic while dependencies warm up or DB recovers.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NEVER use `System.out.println` in Spring Boot services?",
+          "a": "It writes unformatted unbuffered stdout synchronously with no log levels, timestamps, MDC traceIds, or async file/JSON appenders.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you trace one user request across 4 microservices in logs?",
+          "a": "Propagate an `X-Correlation-Id` / W3C `traceparent` HTTP header via Filter/RestClient and store it in SLF4J MDC.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-http-clients-async",
+      "orderIndex": 13,
+      "title": "Calling External APIs (RestClient / WebClient), Timeouts & @Async",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Always set explicit `connectTimeout` and `readTimeout` on `RestClient` / `RestTemplate` / `WebClient`—default JDK HTTP clients wait forever (`timeout = 0`), causing slow third-party outages (e.g. Stripe/Gemini) to hang every Tomcat worker thread! For fire-and-forget work like sending welcome emails, `@EnableAsync` + `@Async(\"customPool\")` offloads work cleanly with a custom bounded `TaskExecutor`. Production pitfall: calling `@Async` without defining a `TaskExecutor` bean uses `SimpleAsyncTaskExecutor`, which spawns an unbounded brand-new thread on EVERY single call!",
+      "codeSnippet": "SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();\nf.setConnectTimeout(5_000);\nf.setReadTimeout(20_000); // Never ship infinite HTTP read timeouts!",
+      "spokenScript": "Whenever my Spring Boot service calls an external API like Gemini or a payment gateway, the top priority is configuring strict connect and read timeouts—without them, a sluggish downstream dependency exhausts our entire Tomcat thread pool in seconds. For non-blocking side effects like emails or webhooks, I use @Async paired with a custom bounded ThreadPoolTaskExecutor rather than Spring's default SimpleAsyncTaskExecutor.",
+      "crossQuestions": [
+        {
+          "q": "`RestClient` vs `RestTemplate` vs `WebClient`?",
+          "a": "`RestClient` (Spring Boot 3.2+) is the modern fluent synchronous client replacing legacy `RestTemplate`; `WebClient` is reactive non-blocking (WebFlux/Netty).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if an `@Async void` method throws an exception?",
+          "a": "The caller never sees it; configure an `AsyncUncaughtExceptionHandler` (or return `CompletableFuture<T>`) so failures are logged/monitored.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle transient `503` downstream errors gracefully?",
+          "a": "Bounded retries with exponential backoff + Circuit Breaker (Resilience4j) to fail fast instead of piling up queued threads.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-testing-slice",
+      "orderIndex": 14,
+      "title": "Spring Boot Testing Pyramid (@SpringBootTest vs @WebMvcTest vs Mockito)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Fast CI suites follow the Testing Pyramid: (1) Pure **Mockito Unit Tests** (`@ExtendWith(MockitoExtension.class)`) testing Service logic in milliseconds with zero Spring boot; (2) **Web Slice Tests** (`@WebMvcTest` + `MockMvc` + `@MockBean`) testing HTTP routing, `@Valid` rules, and security filters cleanly; (3) **JPA Slice Tests** (`@DataJpaTest` / Testcontainers PostgreSQL) testing queries; (4) Few **End-to-End `@SpringBootTest`** specs. Production pitfall: putting `@SpringBootTest` on 50 test classes creates slow 5-minute builds and masks missing unit test isolation.",
+      "codeSnippet": "@WebMvcTest(AuthController.class)\nclass AuthControllerTest {\n    @Autowired MockMvc mvc;\n    @MockBean AuthService authService;\n    @Test void rejectsInvalidEmail() throws Exception {\n        mvc.perform(post(\"/api/auth/register\").contentType(JSON).content(\"{}\"))\n           .andExpect(status().isBadRequest());\n    }\n}",
+      "spokenScript": "To keep test suites fast yet thorough, I follow the Spring Testing Pyramid: pure JUnit 5 plus Mockito for instant Service-layer business logic tests, @WebMvcTest with MockMvc to verify validation, status codes, and security filters in under a second, @DataJpaTest or Testcontainers for real SQL verification, and targeted @SpringBootTest specs for critical end-to-end flows like registration and progress sync.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `@Mock` and `@MockBean`?",
+          "a": "`@Mock` is pure Mockito with no Spring context; `@MockBean` replaces/adds a mock bean inside a Spring `ApplicationContext` during slice/integration tests.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why prefer Testcontainers PostgreSQL over H2 for critical SQL tests?",
+          "a": "H2 ignores PostgreSQL-specific syntax, JSONB/locking semantics, and partial indexes that only real Postgres exposes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `@DataJpaTest` roll back transactions automatically after each `@Test`?",
+          "a": "So tests stay isolated with clean tables without polluting subsequent tests.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sb-cors-csrf-graceful",
+      "orderIndex": 15,
+      "title": "Server Tuning: HikariCP Connection Pooling & Graceful Shutdown",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Spring Boot defaults to **HikariCP** for JDBC connection pooling (far faster than opening TCP/TLS DB connections per request). Keep `maximum-pool-size` conservative (e.g. `5–20`, NOT `200`—too many connections thrash PostgreSQL CPU context switches!). Enable `server.shutdown=graceful` so on rolling deploys (`SIGTERM`), Tomcat stops accepting NEW requests yet lets in-flight requests finish up to `spring.lifecycle.timeout-per-shutdown-phase=30s`. Production pitfall: setting `maximum-pool-size=100` across 5 Neon/Postgres microservices opens 500 idle connections and hits PostgreSQL `max_connections` limits!",
+      "codeSnippet": "server.shutdown=graceful\nspring.lifecycle.timeout-per-shutdown-phase=30s\nspring.datasource.hikari.maximum-pool-size=10\nspring.datasource.hikari.connection-timeout=20000",
+      "spokenScript": "Opening a fresh PostgreSQL TLS connection per request adds tens of milliseconds, so HikariCP maintains a warm pool of connections. Paradoxically, smaller pools—around 10 to 20 connections per instance—deliver higher database throughput than huge pools because PostgreSQL spends less time context-switching. I also enable graceful shutdown so rolling deployments finish in-flight database transactions cleanly before exiting.",
+      "crossQuestions": [
+        {
+          "q": "What formula helps size a PostgreSQL HikariCP pool?",
+          "a": "PostgreSQL wiki recommends `connections ~= (core_count * 2) + effective_spindle_count`—usually 10-20 per app cluster, or via PgBouncer/Neon pooler.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What causes `HikariPool-1 - Connection is not available, request timed out after 30000ms`?",
+          "a": "Connections leaking without closing, `@Transactional` wrapping slow external REST calls, or N+1/unindexed queries holding connections hostage.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why disable `open-in-view` (`spring.jpa.open-in-view=false`) alongside HikariCP?",
+          "a": "So Hibernate releases the Hikari connection right after the Service transaction returns instead of holding it while Jackson streams JSON over slow client networks.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "sbp-1",
+      "title": "Refactor Field Injection & Entity Leak into Clean Constructor + DTO",
+      "difficulty": "Easy",
+      "prompt": "Fix a controller that uses `@Autowired private UserRepo repo;` and returns `UserEntity` directly (exposing `passwordHash`).",
+      "hint": "Move query to Service using constructor injection (`@RequiredArgsConstructor`) and map to `UserProfileDto` record.",
+      "solution": "@RestController @RequiredArgsConstructor\nclass UserController {\n    private final UserService service;\n    @GetMapping(\"/api/users/{id}\")\n    public UserProfileDto get(@PathVariable UUID id) { return service.getProfile(id); }\n}"
+    },
+    {
+      "id": "sbp-2",
+      "title": "Write a Complete @RestControllerAdvice Validating @Valid Errors",
+      "difficulty": "Medium",
+      "prompt": "Handle `MethodArgumentNotValidException` returning HTTP 400 with field-level messages and `ResourceNotFoundException` returning HTTP 404.",
+      "hint": "Extract `ex.getBindingResult().getFieldErrors()` and return consistent `ApiErrorResponse`.",
+      "solution": "@RestControllerAdvice\npublic class GlobalErrorHandler {\n    @ExceptionHandler(MethodArgumentNotValidException.class)\n    public ResponseEntity<Map<String, Object>> validation(MethodArgumentNotValidException ex) {\n        String msg = ex.getBindingResult().getFieldErrors().stream()\n            .map(f -> f.getField() + \": \" + f.getDefaultMessage()).collect(Collectors.joining(\", \"));\n        return ResponseEntity.badRequest().body(Map.of(\"status\", 400, \"message\", msg));\n    }\n    @ExceptionHandler(ResourceNotFoundException.class)\n    public ResponseEntity<Map<String, Object>> notFound(ResourceNotFoundException ex) {\n        return ResponseEntity.status(404).body(Map.of(\"status\", 404, \"message\", ex.getMessage()));\n    }\n}"
+    },
+    {
+      "id": "sbp-3",
+      "title": "Fix Self-Invocation Proxy Bypass on @Async / @Transactional",
+      "difficulty": "Medium",
+      "prompt": "An `OrderService.placeOrder()` calls `this.sendAuditAsync()` inside the same class, and `@Async` is silently running synchronously. Fix it cleanly.",
+      "hint": "Move `sendAuditAsync` into a separate `@Service` (`AuditAsyncService`) injected into `OrderService`.",
+      "solution": "@Service @RequiredArgsConstructor\nclass OrderService {\n    private final AuditAsyncService auditService; // Proxy boundary respected!\n    public void placeOrder(Order o) { auditService.logAsync(o.getId()); }\n}"
+    },
+    {
+      "id": "sbp-4",
+      "title": "Type-Safe @ConfigurationProperties with Boot-Time Validation",
+      "difficulty": "Easy",
+      "prompt": "Bind `app.jwt.secret` (min 32 chars) and `app.ai.daily-limit` (min 1) cleanly so Spring Boot refuses to start on bad values.",
+      "hint": "Annotate `@ConfigurationProperties` + `@Validated` with `@Size(min=32)` and `@Min(1)`.",
+      "solution": "@Validated\n@ConfigurationProperties(prefix = \"app\")\npublic class AppProps {\n    @NotBlank @Size(min = 32) private String jwtSecret;\n    @Min(1) private int aiDailyLimit = 25;\n}"
+    },
+    {
+      "id": "sbp-5",
+      "title": "Implement Request Correlation ID Filter with MDC Cleanup",
+      "difficulty": "Medium",
+      "prompt": "Write a `OncePerRequestFilter` attaching `X-Request-Id` into SLF4J `MDC` and clearing it cleanly after the request finishes.",
+      "hint": "Use `MDC.put(\"traceId\", id)` before `filterChain.doFilter`, and `MDC.remove(\"traceId\")` inside `finally`.",
+      "solution": "@Component\npublic class TraceFilter extends OncePerRequestFilter {\n    @Override\n    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)\n            throws ServletException, IOException {\n        String id = Optional.ofNullable(req.getHeader(\"X-Request-Id\")).orElse(UUID.randomUUID().toString());\n        MDC.put(\"traceId\", id);\n        res.setHeader(\"X-Request-Id\", id);\n        try { chain.doFilter(req, res); }\n        finally { MDC.remove(\"traceId\"); }\n    }\n}"
+    },
+    {
+      "id": "sbp-6",
+      "title": "Build Paginated & Sorted Search Endpoint",
+      "difficulty": "Easy",
+      "prompt": "Expose `GET /api/skills/search?q=java&page=0&size=10` returning `Page<SkillDto>` cleanly without loading the full table.",
+      "hint": "Accept `Pageable` directly in Controller (`@RequestParam String q, @PageableDefault(size=10) Pageable pageable`).",
+      "solution": "@GetMapping(\"/search\")\npublic Page<SkillDto> search(@RequestParam(defaultValue=\"\") String q,\n                             @PageableDefault(size = 10, sort = \"orderIndex\") Pageable pageable) {\n    return skillService.search(q, pageable);\n}"
+    },
+    {
+      "id": "sbp-7",
+      "title": "Configure RestClient with Connect & Read Timeouts",
+      "difficulty": "Easy",
+      "prompt": "Create a `@Bean` `RestTemplate` / `RestClient` enforcing 5s connect and 20s read timeouts.",
+      "hint": "Use `SimpleClientHttpRequestFactory` (`setConnectTimeout`, `setReadTimeout`).",
+      "solution": "@Bean\npublic RestClient restClient(RestClient.Builder builder) {\n    SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();\n    f.setConnectTimeout(5_000);\n    f.setReadTimeout(20_000);\n    return builder.requestFactory(f).build();\n}"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "sbq-1",
+      "question": "Why does Constructor Injection beat Field Injection (`@Autowired`) in Spring Boot?",
+      "options": [
+        "Field injection makes JAR files larger",
+        "Constructor injection allows immutable `final` fields, fails fast on missing/circular dependencies, and enables Spring-free unit tests",
+        "Constructor injection disables AOP proxies",
+        "Field injection cannot inject Interfaces"
+      ],
+      "correctAnswer": "Constructor injection allows immutable `final` fields, fails fast on missing/circular dependencies, and enables Spring-free unit tests",
+      "explanation": "Final fields + compile-time dependencies + trivial Mockito constructor testing make constructor injection the official best practice."
+    },
+    {
+      "id": "sbq-2",
+      "question": "What is the default scope of a Spring Bean (`@Service`, `@RestController`)?",
+      "options": [
+        "prototype",
+        "request",
+        "singleton (one per ApplicationContext)",
+        "session"
+      ],
+      "correctAnswer": "singleton (one per ApplicationContext)",
+      "explanation": "Spring creates one shared instance per ApplicationContext, so beans should remain stateless."
+    },
+    {
+      "id": "sbq-3",
+      "question": "Why is `@Repository` annotation functionally important beyond `@Component`?",
+      "options": [
+        "It automatically creates SQL tables",
+        "It activates Spring exception translation converting vendor SQL errors into `DataAccessException`",
+        "It makes queries asynchronous",
+        "It disables transactions"
+      ],
+      "correctAnswer": "It activates Spring exception translation converting vendor SQL errors into `DataAccessException`",
+      "explanation": "`PersistenceExceptionTranslationPostProcessor` proxies `@Repository` beans to translate low-level persistence exceptions."
+    },
+    {
+      "id": "sbq-4",
+      "question": "What happens when a DTO carries `@NotBlank` and `@Email` constraints, but the controller method omits `@Valid`?",
+      "options": [
+        "Spring throws 400 automatically anyway",
+        "Validation rules are silently ignored and invalid payloads enter your Service method",
+        "The app fails to compile",
+        "Jackson strips all invalid fields"
+      ],
+      "correctAnswer": "Validation rules are silently ignored and invalid payloads enter your Service method",
+      "explanation": "Bean Validation only executes on `@RequestBody` parameters annotated with `@Valid` or `@Validated`."
+    },
+    {
+      "id": "sbq-5",
+      "question": "Do exceptions thrown inside a Servlet `Filter` (e.g. JWT filter) get caught by `@RestControllerAdvice` automatically?",
+      "options": [
+        "Yes, always",
+        "No — Servlet Filters execute before `DispatcherServlet`, so exceptions bypass `@RestControllerAdvice`",
+        "Only if HTTP status is 404",
+        "Yes, if using Jackson"
+      ],
+      "correctAnswer": "No — Servlet Filters execute before `DispatcherServlet`, so exceptions bypass `@RestControllerAdvice`",
+      "explanation": "Handle Filter auth errors in `AuthenticationEntryPoint` or delegate to `HandlerExceptionResolver`."
+    },
+    {
+      "id": "sbq-6",
+      "question": "What causes self-invocation `this.methodB()` inside the same Service to skip `@Transactional` or `@Async`?",
+      "options": [
+        "Lombok deletes annotations",
+        "Calling `this` bypasses Spring's AOP CGLIB proxy wrapper around the bean",
+        "Java 17 removes proxies",
+        "HikariCP blocks internal calls"
+      ],
+      "correctAnswer": "Calling `this` bypasses Spring's AOP CGLIB proxy wrapper around the bean",
+      "explanation": "AOP advice only runs when external callers invoke methods through the proxy reference."
+    },
+    {
+      "id": "sbq-7",
+      "question": "Which status code cleanly represents attempting to register with an email address that already exists?",
+      "options": [
+        "200 OK",
+        "401 Unauthorized",
+        "404 Not Found",
+        "409 Conflict"
+      ],
+      "correctAnswer": "409 Conflict",
+      "explanation": "409 Conflict indicates resource state conflict such as duplicate unique email."
+    },
+    {
+      "id": "sbq-8",
+      "question": "Which conditional annotation ensures Spring Boot auto-configuration backs off when you define your own `@Bean`?",
+      "options": [
+        "@ConditionalOnBean",
+        "@ConditionalOnMissingBean",
+        "@ConditionalOnProperty",
+        "@Primary"
+      ],
+      "correctAnswer": "@ConditionalOnMissingBean",
+      "explanation": "`@ConditionalOnMissingBean` only creates the default framework bean if no user-defined bean exists."
+    },
+    {
+      "id": "sbq-9",
+      "question": "What happens if you inject a `prototype`-scoped bean directly into a `singleton` Service without a proxy or `ObjectProvider`?",
+      "options": [
+        "A new instance creates on every method call",
+        "The singleton receives ONE prototype instance once at startup and reuses it forever",
+        "Spring throws StackOverflowError",
+        "Prototype switches to request scope"
+      ],
+      "correctAnswer": "The singleton receives ONE prototype instance once at startup and reuses it forever",
+      "explanation": "Dependencies inject once at singleton creation; use `ObjectProvider<T>` or `ScopedProxyMode.TARGET_CLASS`."
+    },
+    {
+      "id": "sbq-10",
+      "question": "Why should `spring.jpa.open-in-view=false` generally be set in high-scale REST APIs?",
+      "options": [
+        "It speeds up CSS loading",
+        "It stops controllers from holding HikariCP DB connections open across JSON serialization, preventing pool exhaustion",
+        "It disables Hibernate primary keys",
+        "It replaces JWT filters"
+      ],
+      "correctAnswer": "It stops controllers from holding HikariCP DB connections open across JSON serialization, preventing pool exhaustion",
+      "explanation": "Keeping DB connections open only during `@Transactional` service calls preserves HikariCP pool throughput."
+    },
+    {
+      "id": "sbq-11",
+      "question": "What is the hidden trap of leaving `management.endpoints.web.exposure.include=*` open on production APIs?",
+      "options": [
+        "Actuator disables health checks",
+        "Sensitive endpoints like `/actuator/env` and `/actuator/heapdump` become publicly accessible",
+        "Swagger stops working",
+        "Spring Boot switches to H2"
+      ],
+      "correctAnswer": "Sensitive endpoints like `/actuator/env` and `/actuator/heapdump` become publicly accessible",
+      "explanation": "Only expose `health` / `prometheus` publicly and lock down admin actuator routes."
+    },
+    {
+      "id": "sbq-12",
+      "question": "Which test slice boots ONLY web controllers, validation, filters, and Jackson without booting Hibernate or Repositories?",
+      "options": [
+        "@SpringBootTest",
+        "@DataJpaTest",
+        "@WebMvcTest",
+        "@ExtendWith(MockitoExtension.class)"
+      ],
+      "correctAnswer": "@WebMvcTest",
+      "explanation": "`@WebMvcTest` slices solely the MVC layer for rapid MockMvc controller & filter verification."
+    }
+  ]
+}

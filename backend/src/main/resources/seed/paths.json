@@ -1,0 +1,75 @@
+[
+  {
+    "id": "java-full-stack",
+    "name": "Java Full Stack",
+    "badge": "Flagship Track",
+    "tagline": "Core Java & JVM -> Java 8 & Concurrency -> Spring Boot -> JPA -> Security -> SQL/DBMS -> React -> DSA -> System Design & Projects.",
+    "skillSlugs": [
+      "core-java",
+      "java-8-multithreading",
+      "spring-boot-rest",
+      "spring-data-jpa",
+      "spring-security-jwt",
+      "sql-dbms",
+      "react-essentials",
+      "dsa-patterns",
+      "system-design-projects"
+    ]
+  },
+  {
+    "id": "backend",
+    "name": "Backend Developer",
+    "badge": "Server & Scale",
+    "tagline": "Core Java & Concurrency -> Spring Boot & Data JPA -> Security -> SQL -> DSA -> System Design & Production Ops.",
+    "skillSlugs": [
+      "core-java",
+      "java-8-multithreading",
+      "spring-boot-rest",
+      "spring-data-jpa",
+      "spring-security-jwt",
+      "sql-dbms",
+      "dsa-patterns",
+      "system-design-projects",
+      "backend-architecture-ops"
+    ]
+  },
+  {
+    "id": "mern",
+    "name": "MERN Stack",
+    "badge": "JS Full Stack",
+    "tagline": "JS Internals & Event Loop -> React -> Node & Express -> MongoDB -> DSA -> System Design & Project Defense.",
+    "skillSlugs": [
+      "js-internals",
+      "react-essentials",
+      "node-express",
+      "mongodb-design",
+      "dsa-patterns",
+      "system-design-projects"
+    ]
+  },
+  {
+    "id": "frontend",
+    "name": "Frontend Developer",
+    "badge": "UI & Browser",
+    "tagline": "HTML5/CSS3 & Browser CRP -> JS Internals -> React -> TypeScript -> Machine Coding & Frontend SD -> DSA.",
+    "skillSlugs": [
+      "html-css-browser",
+      "js-internals",
+      "react-essentials",
+      "react-ts",
+      "machine-coding-frontend-sd",
+      "dsa-patterns"
+    ]
+  },
+  {
+    "id": "ai-ml",
+    "name": "AI / ML Engineer",
+    "badge": "GenAI & ML",
+    "tagline": "Python & Data Foundations -> Core ML & Statistics -> Deep Learning, NLP & LLMs / RAG.",
+    "skillSlugs": [
+      "python-data",
+      "core-ml-stats",
+      "llms-rag-prompting"
+    ]
+  }
+]

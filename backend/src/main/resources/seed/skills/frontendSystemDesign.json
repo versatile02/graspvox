@@ -1,0 +1,518 @@
+{
+  "id": "machine-coding-frontend-sd",
+  "slug": "machine-coding-frontend-sd",
+  "name": "Frontend System Design & Machine Coding",
+  "paths": [
+    "frontend"
+  ],
+  "orderIndex": 6,
+  "description": "Autocomplete Typeahead, Infinite Scroll + Virtualization, Core Web Vitals (LCP/INP/CLS), Image/Bundle Optimization, Client SWR Caching, Focus Trapping, Optimistic UI, Toasts/Portals & Micro-Frontends.",
+  "topics": [
+    {
+      "id": "fesd-autocomplete",
+      "orderIndex": 1,
+      "title": "Machine Coding: Production Autocomplete / Debounced Search Widget",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Building Typeahead goes far beyond an `<input>` + `fetch`! Handle 5 production invariants cleanly: (1) **300ms Debounce** to prevent spamming APIs on every keystroke; (2) **In-memory LRU / Map query cache** so backspacing `\"jav\"` -> `\"ja\"` hits RAM in 0ms; (3) **`AbortController`** dropping stale out-of-order responses; (4) **Keyboard accessibility** (`ArrowDown`/`ArrowUp` active highlight, `Enter` select, `Escape` close, `role=\"combobox\"` + `aria-activedescendant`); (5) **Text highlight XSS safety** (split & render `<mark>` JSX cleanly instead of `dangerouslySetInnerHTML`!). Production pitfall: caching empty errors or ignoring minimum query length (`>= 2 chars`) wastes API calls!",
+      "codeSnippet": "const cacheRef = useRef(new Map());\nif (cacheRef.current.has(cleanQ)) {\n  setSuggestions(cacheRef.current.get(cleanQ)); // Instant 0ms cache hit!\n  return;\n}",
+      "spokenScript": "When designing an Autocomplete search widget in machine coding rounds, I cover five pillars: a 300ms debounce so rapid keystrokes don't flood the backend, an in-memory Map cache capped via LRU so backspacing feels instantaneous, an AbortController to discard slow out-of-order responses, full Arrow/Enter/Escape ARIA combobox keyboard navigation, and safe JSX substring highlighting without HTML injection.",
+      "crossQuestions": [
+        {
+          "q": "How do you highlight matching characters `\"Java\"` cleanly without `dangerouslySetInnerHTML`?",
+          "a": "Split string with capturing regex `text.split(new RegExp(\"(\" + escapeRegex(q) + \")\", \"gi\"))` and render matching parts inside `<mark>` tags safely!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NOT cache unboundedly forever in `cacheRef`?",
+          "a": "Long-open SPA sessions can accumulate thousands of stale queries—cap size (e.g. max 100 entries deleting eldest key) + attach timestamp TTL!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you close the dropdown on clicking outside without breaking clicks inside suggestions?",
+          "a": "Attach `mousedown` outside listener (`!wrapperRef.current?.contains(e.target)`), because `blur` fires BEFORE item `onClick`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-infinite-scroll-virtualization",
+      "orderIndex": 2,
+      "title": "Infinite Scroll (IntersectionObserver) & Windowed List Virtualization",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Infinite Scroll uses **`IntersectionObserver`** on a bottom sentinel (`rootMargin: \"300px\"`) fetching keyset/cursor pages seamlessly without `scroll` jank! **Problem at page 50:** rendering 10,000 DOM `<li>` cards stalls browser Layout/RAM cleanly! **Solution: List Virtualization (Windowing)** (`@tanstack/react-virtual` / `react-window`): mount ONLY the ~15 items inside the scroll container viewport (+ ~5 overscan buffer rows), positioning items absolutely using `transform: translateY(offset)` inside a sized spacer container! Production pitfall: measuring variable-height cards accurately requires `ResizeObserver` caching measured row heights rather than assuming fixed `50px` rows!",
+      "codeSnippet": "// Virtualization core math (fixed row height H):\nconst startIdx = Math.max(0, Math.floor(scrollTop / H) - overscan);\nconst visibleCount = Math.ceil(viewportHeight / H) + overscan * 2;\n// Render ONLY items.slice(startIdx, startIdx + visibleCount) at translateY(startIdx * H)!",
+      "spokenScript": "For infinite feeds, I trigger cursor-paginated fetches using IntersectionObserver with a 300px prefetch rootMargin rather than noisy scroll listeners. Once lists exceed a few hundred rich cards, mounting thousands of DOM nodes degrades scroll responsiveness, so I introduce List Virtualization—rendering solely the ~15 visible rows in the viewport plus overscan buffers positioned via GPU transform translateY inside a total-height spacer.",
+      "crossQuestions": [
+        {
+          "q": "Infinite Scroll vs Classic Page Numbers — when does Pagination win?",
+          "a": "E-commerce tables, search results, and dashboards needing deep bookmarkable URLs (`?page=4`) and easy access to footer links!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does browser `Ctrl+F` search break on virtualized lists?",
+          "a": "Off-screen rows are literally absent from the DOM—provide an explicit server/client search bar above virtualized tables.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do virtualizers handle dynamic variable-height rows like chat messages?",
+          "a": "Estimate initial height (`estimateSize`), attach a `ResizeObserver` ref callback to measure real rendered heights, and adjust downstream offsets cached in a Fenwick/prefix sum!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-core-web-vitals",
+      "orderIndex": 3,
+      "title": "Core Web Vitals: Debugging & Optimizing LCP, INP & CLS",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Google measures real-user UX via 3 metrics: **(1) LCP (Largest Contentful Paint <= 2.5s)** — optimize by code-splitting routes, preloading hero fonts/images, fast CDN TTFB, and zero lazy-loading on hero images; **(2) INP (Interaction to Next Paint <= 200ms)** — replace old FID, measuring ALL click/keypress latency! Fix slow INP by breaking heavy synchronous JS (`>50ms Long Tasks`), debouncing expensive filters, virtualizing giant lists, and memoizing heavy trees; **(3) CLS (Cumulative Layout Shift <= 0.1)** — always put explicit `width`/`height` (`aspect-ratio`) on `<img>`/ads and fixed-height loading skeletons! Production pitfall: injecting top announcement banners asynchronously above loaded content pushes the whole page downward causing terrible CLS!",
+      "codeSnippet": "<img src=\"/hero.webp\" width=\"800\" height=\"450\" fetchpriority=\"high\" alt=\"Hero\" />\n<!-- Explicit width/height reserves aspect ratio before download -> Zero CLS! -->",
+      "spokenScript": "I treat Core Web Vitals as engineering guardrails rather than afterthoughts. To hit fast LCP under 2.5 seconds, I keep above-the-fold hero content eager while lazy-splitting secondary routes. To keep INP responsive under 200 milliseconds, I break long synchronous tasks, debounce heavy filters, and virtualize long lists. And to hold CLS near zero, every image, banner, and skeleton reserves explicit dimensions before assets arrive.",
+      "crossQuestions": [
+        {
+          "q": "Why did Google replace FID (First Input Delay) with INP?",
+          "a": "FID measured ONLY the delay of the very first interaction before main thread ran JS; INP measures the worst-case end-to-end visual frame latency across ALL clicks/keys in the entire session!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does `font-display: swap` affect LCP vs CLS?",
+          "a": "Shows fallback system text immediately (great for FCP/LCP!) yet swaps metrics slightly when custom font arrives (minimize CLS using metric-matched fallback font overrides).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What Chrome DevTools tool isolates >50ms Long Tasks hurting INP?",
+          "a": "Performance panel recording (`Long Tasks` flagged with red triangles) + React DevTools Profiler Flamegraph!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-swr-client-caching",
+      "orderIndex": 4,
+      "title": "Client Data Layer: Stale-While-Revalidate (TanStack Query Architecture)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Manual `useEffect` fetching across 10 components duplicates spinners, lacks cache deduplication (2 sidebar/header widgets calling `/api/me` fire 2 requests!), and shows blank loading screens on every back-navigation! Modern **Stale-While-Revalidate (SWR / React Query)** caches keyed queries (`[\"skills\"]`, `[\"dashboard\", userId]`): **(1) Deduplicates** concurrent identical mounts into 1 request; **(2) Serves stale cached data instantaneously (`0ms`)** upon revisit while silently fetching fresh truth in background (`staleTime` vs `gcTime`); **(3) Auto-invalidates** `[\"dashboard\"]` after `useMutation` completes! Production pitfall: confusing `staleTime` (how long cached data stays fresh skipping background fetch) with `gcTime` (when unused cache memory cleans up after unmount).",
+      "codeSnippet": "// SWR / React Query mental model:\n// 1. Key ['dashboard', userId] cached in Map -> revisit renders immediately (0ms)!\n// 2. If age > staleTime -> silent background revalidate -> smooth update!\n// 3. On mutation success -> invalidateQueries(['dashboard'])!",
+      "spokenScript": "Handling server state cleanly in large React apps goes beyond raw useEffect hooks, which lack deduplication and force jarring spinners on every tab switch. Following a Stale-While-Revalidate model like TanStack Query keys cached responses cleanly, deduplicates simultaneous mounts into one HTTP call, shows instant cached UI while quietly refreshing stale data in the background, and invalidates dependent query keys automatically after mutations.",
+      "crossQuestions": [
+        {
+          "q": "How does request deduplication work if 3 mounted components call `useUser()` simultaneously?",
+          "a": "The query cache checks for an active in-flight Promise under key `[\"me\"]` and attaches all 3 subscribers to that exact single Promise!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why key queries with user ID (`[\"dashboard\", user?.id]`) instead of just `[\"dashboard\"]`?",
+          "a": "Prevents flashing User A's cached dashboard briefly if User A logs out and User B logs in immediately on the same tab!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `staleTime: 0` (default) vs `staleTime: 60_000`?",
+          "a": "`0` shows cached data immediately yet always refreshes silently in background; `60_000` treats data fresh for 60s skipping network calls completely on revisits.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-portals-modals-a11y",
+      "orderIndex": 5,
+      "title": "Modals, Toasts & Dropdowns: React Portals & Focus Management",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Rendering Modals or Toasts inline inside deeply nested scrollable/transformed cards gets clipped by `overflow: hidden` or trapped by CSS `z-index` Stacking Contexts! Mount overlays cleanly via **`createPortal(jsx, document.body)`** (remember React synthetic events STILL bubble up the React tree cleanly through Portals!). Complete modal UX checklist: **(1) Focus Trap** (`Tab` stays inside modal); **(2) Save & restore previous focused button** cleanly on close; **(3) `Escape` key + backdrop click to dismiss**; **(4) Body scroll lock (`overflow: hidden` on body)**. Production pitfall: building a Toast queue without unique IDs + timer cleanup causes flickering/premature dismissal when two toasts fire 1s apart!",
+      "codeSnippet": "import { createPortal } from 'react-dom';\n// Mounts outside overflow:hidden parents yet keeps React context & props cleanly!\nreturn createPortal(<div role=\"dialog\" aria-modal=\"true\">{children}</div>, document.body);",
+      "spokenScript": "Whenever building modals, confirmation dialogs, or toast notification stacks, mounting them inside regular nested component containers risks overflow-hidden clipping and z-index stacking context traps. Using React createPortal mounts the overlay straight under document.body cleanly while preserving React Context and event bubbling, paired with Escape closing, backdrop dismiss, scroll locking, and focus management.",
+      "crossQuestions": [
+        {
+          "q": "Wait—if `createPortal` renders DOM nodes inside `document.body`, does `onClick` inside the modal still bubble to React Parent `<div onClick={...}>`?",
+          "a": "YES! React's synthetic event system bubbles along the **React component tree**, NOT the real DOM parent tree—which surprises people when clicking inside a modal closes its parent wrapper unexpectedly unless handled carefully!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you manage a multi-toast queue cleanly?",
+          "a": "Store `{ id, msg, type }[]` with a max cap (e.g. 3 visible), each clearing itself independently by `id` via `setTimeout` (`clearTimeout` on manual dismiss).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why restore focus to the trigger button after closing a modal?",
+          "a": "Without returning focus, keyboard-only users get kicked all the way back to the top of `document.body` and must Tab through the whole navbar again!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-optimistic-undo",
+      "orderIndex": 6,
+      "title": "Optimistic UI Updates, Conflict Handling & Undo Patterns",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Users perceive interfaces responding in **<100ms** as instantaneous. For high-success user actions (toggling `\"Mastered\"`, liking, reordering, archiving), update React state immediately BEFORE awaiting `POST /api/progress/topic`, snapshot previous state, and either commit server metadata on success OR roll back cleanly + show an error toast on failure! Even better for destructive actions (`Delete Custom Skill`): use an **Undo Toast (5-second delay)** before firing `DELETE /api/...` so users never deal with annoying confirmation popups yet stay protected against misclicks! Production pitfall: toggling rapidly 5 times faster than network latency races unless serialized or guarded by latest request timestamp/version!",
+      "codeSnippet": "// Undo Pattern for non-critical deletes:\n// 1. Hide item optimistically from UI immediately + show \"Removed • Undo (5s)\" toast\n// 2. Only fire DELETE API once the 5s timer finishes without Undo click!",
+      "spokenScript": "For everyday toggles like marking a topic mastered, waiting 300ms for a remote PostgreSQL round trip feels sluggish. Applying Optimistic UI updates React state immediately while sending the mutation in the background, storing a snapshot to roll back cleanly with a toast if the API fails. For rapid repeated clicks, queuing or tracking the latest intended target prevents out-of-order server responses from reverting newer clicks.",
+      "crossQuestions": [
+        {
+          "q": "When should you NOT use Optimistic UI?",
+          "a": "High-risk irreversible steps where failures hurt trust badly—such as submitting a credit card checkout or confirming unique seat inventory.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a user double-clicks `\"Mark Mastered\"` fast (`false -> true -> false`) and Request 1 finishes AFTER Request 2?",
+          "a": "Out-of-order response corruption! Solve by assigning monotonic request sequence numbers per item and ignoring older stale responses, or debouncing rapid toggles.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does TanStack Query `onMutate` / `onError` handle optimistic rollbacks?",
+          "a": "Cancels active refetches (`cancelQueries`), snapshots `previousData`, returns `{ previousData }` context to `onError` for atomic restore, and calls `invalidateQueries` in `onSettled`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-bundle-assets-perf",
+      "orderIndex": 7,
+      "title": "Bundle Optimization (Code Splitting, Tree Shaking) & Image Pipeline",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Monitor Vite build output (`rollup-plugin-visualizer`): keep critical first-load JS under ~150KB gzip! 5 high-leverage wins: (1) Route- & modal-level `React.lazy` splitting heavy views (`SimulatorMode`, PDF viewers); (2) Native `Intl.DateTimeFormat` / Tailwind over heavy `moment.js` (300KB+) or monolithic UI kits; (3) Named imports preserving Tree Shaking (`import { Search } from \"lucide-react\"`); (4) Serve responsive **AVIF/WebP** (`<picture>`, `srcset`) sized cleanly to container dimensions instead of shipping 4MB camera JPEGs; (5) Preload critical fonts/assets cleanly. Production pitfall: importing `import moment from \"moment\"` pulls 70+ language locales totaling hundreds of kilobytes for 1 date format!",
+      "codeSnippet": "// Replace heavy moment.js (~300KB) with zero-byte browser-native Intl!\nconst label = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(date);",
+      "spokenScript": "To keep React bundles lean under 150 kilobytes gzipped for fast mobile startup, I audit Vite build chunks regularly. I code-split heavy secondary routes like interview simulators with React.lazy, swap bloated libraries like moment.js for native Intl APIs, import named ES exports strictly for Tree Shaking, and serve responsive WebP or AVIF images sized to display dimensions.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `dayjs` / native `Intl` vs `moment.js`?",
+          "a": "`moment` is mutable and huge (~300KB unshaken); native `Intl` costs **0 bytes** in bundle and handles localization/relative times cleanly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do `<link rel=\"preload\">` vs `<link rel=\"prefetch\">` differ?",
+          "a": "`preload` fetches critical **current-page** assets (hero font/image) immediately at high priority; `prefetch` speculatively fetches **next-route** chunks during browser idle time!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `brotli` (`br`) beat `gzip` for JS/CSS bundles?",
+          "a": "Brotli delivers ~15–20% smaller text bundles than gzip natively across all modern browsers (supported automatically by Vercel/Cloudflare).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-offline-resilience",
+      "orderIndex": 8,
+      "title": "Offline-First UX, Network Status & Client Storage Quotas",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Mobile users ride elevators and spotty trains! Show graceful offline banners cleanly (`window.addEventListener(\"online\"/\"offline\")`, though remember `navigator.onLine` can lie on captive Wi-Fi!). Cache static read catalogs (like `Graspvox` pre-seeded Career Paths!) locally via `localStorage` / `IndexedDB` / Service Worker Cache API so users can keep reading concepts offline smoothly, queuing progress writes cleanly or prompting clearly if disconnected! Production pitfall: silently wiping unsaved form/quiz answers on a transient 502 error—keep local state intact and offer a 1-click **\"Retry\"** button!",
+      "codeSnippet": "// Graspvox resilience pattern: bundled seedCatalog.json gives instant boot & Guest Preview\n// even if Render backend is waking from cold start -> hydrates seamlessly when GET /api/skills finishes!",
+      "spokenScript": "Good frontend architecture degrades gracefully when backend cold starts or spotty mobile networks hit. In Graspvox, bundling a pre-seeded fallback catalog guarantees instant zero-spinner Guest Preview immediately on load while hydrating asynchronously from Spring Boot and PostgreSQL—and whenever mutations fail offline, keeping local state intact with clear retry feedback prevents lost work.",
+      "crossQuestions": [
+        {
+          "q": "Why does `navigator.onLine === true` NOT guarantee internet connectivity?",
+          "a": "It merely confirms connection to a local router/Wi-Fi—could still sit behind a captive portal or dead ISP (`fetch` timeout still needed!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Service Worker Cache-First vs Network-First strategy?",
+          "a": "Cache-First suits hashed static assets/icons; Network-First (with Cache fallback) suits dynamic API data and HTML shells.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a Service Worker caches `index.html` aggressively without update prompts?",
+          "a": "Users stay stuck on stale broken JS versions forever—use `skipWaiting()` carefully paired with reload prompts.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-microfrontends-monorepo",
+      "orderIndex": 9,
+      "title": "Monorepo Sharing, Design Systems & Micro-Frontends Trade-Offs",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "Like Microservices, **DO NOT adopt Micro-Frontends (Module Federation / Single-SPA)** for small 1–10 dev teams! Splitting one UI into 5 runtime micro-bundles risks loading multiple React versions, duplicated CSS, broken shared state, and latency jumps. Prefer a **Monorepo** (`frontend/` + `backend/`, or `packages/ui` shared Design System component library using pnpm/Turborepo)! Reach for **Micro-Frontends** ONLY when large independent 50+ engineer orgs deploy independent verticals (`Checkout` team vs `Catalog` team) on separate release schedules! Production pitfall: leaking conflicting global CSS rules across independently styled fragments without Shadow DOM or scoped class prefixes!",
+      "codeSnippet": "// Monorepo sweet spot for most teams:\n// graspvox/frontend + graspvox/backend (or shared packages/ui tokens)\n// Avoids runtime Micro-Frontend React duplication while keeping clean ownership!",
+      "spokenScript": "Just like microservices on the backend, Micro-Frontends solve organizational scaling problems for large multi-team enterprises rather than small product teams. For lean teams, a clean Monorepo with shared UI design tokens keeps deployments simple, ships one single deduplicated React runtime, and delivers faster bundle loads—reserving Module Federation strictly for independent org verticals needing decoupled deploys.",
+      "crossQuestions": [
+        {
+          "q": "Biggest hidden cost of Webpack/Vite Module Federation Micro-Frontends?",
+          "a": "Version skew across shared dependencies (`React 18` vs `React 19`), CSS leakage, and complex cross-app routing/auth coordination.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do Design Systems scale UI consistency across multiple apps cleanly?",
+          "a": "Publish semantic Design Tokens (`--color-accent`, spacing/type scale) + headless accessible primitives (Radix UI / Aria) wrapped in thin brand components.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Build-time package composition vs Runtime Micro-Frontend composition?",
+          "a": "Build-time (`npm` workspace package) optimizes Tree Shaking & 1 React bundle cleanly yet requires redeploying host shell; Runtime loads remote chunks dynamically on deploy.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "fesd-testing-frontend",
+      "orderIndex": 10,
+      "title": "Frontend Testing Strategy: Testing Library (User Behavior) vs Playwright E2E",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Never test internal React implementation details (`wrapper.state().count`)—they break on harmless refactors while missing real UX bugs! Follow **React Testing Library**: query the DOM strictly **as a real user sees it** (`getByRole(\"button\", { name: /mark as mastered/i })`, `getByLabelText(...)`—which doubles as an automatic Accessibility check!), mock network cleanly at the fetch boundary (**MSW — Mock Service Worker**), and cover critical journeys (`Sign In -> Filter -> Complete Quiz -> Refresh Persistence`) end-to-end with **Playwright**! Production pitfall: relying exclusively on brittle Jest DOM snapshots breaks on every 1px CSS tweak while giving false confidence.",
+      "codeSnippet": "// React Testing Library tests accessible user behavior cleanly:\nrender(<SkillWorkspace skill={coreJavaSkill} />);\nawait user.click(screen.getByRole('button', { name: /must-know only/i }));\nexpect(screen.getByText(/JVM Architecture/i)).toBeInTheDocument();",
+      "spokenScript": "On the frontend, I avoid brittle CSS snapshot tests and internal state assertions in favor of Testing Library querying semantic roles and accessible labels just like a real user. I intercept API traffic cleanly with Mock Service Worker for deterministic component tests, and rely on Playwright E2E tests for core critical flows like registration, quiz scoring, and persistence across full page reloads.",
+      "crossQuestions": [
+        {
+          "q": "Why prefer `screen.getByRole(\"button\", { name: ... })` over `getByTestId(\"btn-1\")`?",
+          "a": "`getByRole` forces real accessible semantics (`<button>`, labels) automatically—if Testing Library can't find the button by role, screen readers can't either!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does Mock Service Worker (MSW) beat mocking `global.fetch = jest.fn()`?",
+          "a": "MSW intercepts real network requests at the Service Worker / Node level so your actual `api.js` URL construction, headers, and error parsing get tested honestly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `getByText`, `queryByText`, and `findByText` in Testing Library?",
+          "a": "`getBy` throws synchronously if missing; `queryBy` returns `null` (use to assert absence!); `findBy` returns a Promise waiting asynchronously for elements after API loads.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "fesdp-1",
+      "title": "Build Accessible Autocomplete Search With Cache, AbortController & Keyboard Nav",
+      "difficulty": "Hard",
+      "prompt": "Outline state & handlers for Typeahead supporting `ArrowDown`/`ArrowUp`/`Enter`/`Escape`, LRU Map cache, and stale request cancellation.",
+      "hint": "Track `activeIdx` bounded `0..items.length-1`, `aria-activedescendant`, `Map` cache, and `AbortController` in `useEffect`.",
+      "solution": "const onKeyDown = (e) => {\n  if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, items.length - 1)); }\n  else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }\n  else if (e.key === 'Enter' && idx >= 0) { selectItem(items[idx]); }\n  else if (e.key === 'Escape') { setOpen(false); }\n};"
+    },
+    {
+      "id": "fesdp-2",
+      "title": "Implement Fixed-Row List Virtualizer From Scratch",
+      "difficulty": "Hard",
+      "prompt": "Render 50,000 items (`rowHeight = 56`, `viewportHeight = 560`) mounting only visible DOM elements on scroll.",
+      "hint": "Outer `overflow-y: auto` box (`560px`), middle spacer (`50000 * 56px`), slice `[start..end]` positioned via `translateY(start * 56px)`.",
+      "solution": "const start = Math.max(0, Math.floor(scrollTop / 56) - 3);\nconst end = Math.min(items.length, Math.ceil((scrollTop + 560) / 56) + 3);\n// Inner div style={{ height: items.length * 56, position: 'relative' }}\n// Slice renders at style={{ position: 'absolute', transform: `translateY(${start * 56}px)` }}"
+    },
+    {
+      "id": "fesdp-3",
+      "title": "XSS-Safe Search Match Highlighting in React",
+      "difficulty": "Easy",
+      "prompt": "Highlight query `\"java\"` inside `\"Core Java & JVM\"` cleanly with `<mark>` without `dangerouslySetInnerHTML` or regex crashes on `C++`.",
+      "hint": "Escape regex metacharacters (`q.replace(/[.*+?^${}()|[]\\]/g, \"\\\\$&\")`), split keeping capture group, map matches to `<mark>`.",
+      "solution": "function Highlight({ text, query }) {\n  if (!query.trim()) return text;\n  const safe = query.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n  return text.split(new RegExp(`(${safe})`, 'gi')).map((part, i) =>\n    part.toLowerCase() === query.toLowerCase() ? <mark key={i}>{part}</mark> : part\n  );\n}"
+    },
+    {
+      "id": "fesdp-4",
+      "title": "Design Multi-Toast Manager With Individual Auto-Dismiss Timers",
+      "difficulty": "Medium",
+      "prompt": "Implement `addToast(msg, type)` & `dismissToast(id)` limiting visible toasts to 3 cleanly without clearing each other's timers.",
+      "hint": "Generate unique `id` via `crypto.randomUUID()`, schedule `setTimeout(() => dismiss(id), 4500)`, keep max 3 via `.slice(-3)`.",
+      "solution": "const addToast = (msg, type = 'info') => {\n  const id = crypto.randomUUID();\n  setToasts((prev) => [...prev.slice(-2), { id, msg, type }]);\n  setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);\n};"
+    },
+    {
+      "id": "fesdp-5",
+      "title": "Implement Request Deduplication Client Cache (`SWR` Mini-Engine)",
+      "difficulty": "Hard",
+      "prompt": "Prevent two components mounting at the same millisecond requesting `GET /api/skills` twice by sharing in-flight Promises.",
+      "hint": "Keep `inFlight = new Map<string, Promise<any>>()`, return existing promise if key is already pending, delete in `.finally()`.",
+      "solution": "const inFlight = new Map();\nexport function fetchDeduped(url) {\n  if (inFlight.has(url)) return inFlight.get(url);\n  const p = fetch(url).then((r) => r.json()).finally(() => inFlight.delete(url));\n  inFlight.set(url, p);\n  return p;\n}"
+    },
+    {
+      "id": "fesdp-6",
+      "title": "Build Undoable Optimistic Delete Flow",
+      "difficulty": "Medium",
+      "prompt": "Remove a custom skill immediately in UI, show a 4s \"Undo\" button, and call `DELETE` API ONLY if 4s expires un-canceled.",
+      "hint": "Store pending delete `{ item, timerId }`; clicking Undo clears `timerId` and restores `item` into state!",
+      "solution": "const scheduleDelete = (item) => {\n  setItems((prev) => prev.filter((x) => x.id !== item.id));\n  const timerId = setTimeout(() => apiDelete(item.id), 4000);\n  setPendingUndo({ item, timerId });\n};\nconst undoDelete = () => {\n  if (!pendingUndo) return;\n  clearTimeout(pendingUndo.timerId);\n  setItems((prev) => [...prev, pendingUndo.item]);\n  setPendingUndo(null);\n};"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "fesdq-1",
+      "question": "Which Core Web Vital replaced FID to measure responsiveness across ALL user clicks/keystrokes during a session?",
+      "options": [
+        "LCP",
+        "INP (Interaction to Next Paint)",
+        "CLS",
+        "TTFB"
+      ],
+      "correctAnswer": "INP (Interaction to Next Paint)",
+      "explanation": "INP catches sluggish UI main-thread pauses across the full user journey."
+    },
+    {
+      "id": "fesdq-2",
+      "question": "Why does List Virtualization dramatically speed up 10,000-row dashboards?",
+      "options": [
+        "Compresses images automatically",
+        "Mounts ONLY the ~15 rows visible inside the viewport plus overscan buffers instead of 10,000 heavy DOM nodes",
+        "Moves React to a Web Worker",
+        "Disables CSS grids"
+      ],
+      "correctAnswer": "Mounts ONLY the ~15 rows visible inside the viewport plus overscan buffers instead of 10,000 heavy DOM nodes",
+      "explanation": "Browser Layout and Paint stay $O(1)$ relative to total list length."
+    },
+    {
+      "id": "fesdq-3",
+      "question": "Why mount Modals using `ReactDOM.createPortal(..., document.body)`?",
+      "options": [
+        "Modals skip React re-renders",
+        "Escapes parent `overflow: hidden` clipping and isolated `z-index` Stacking Contexts cleanly",
+        "Makes CSS files smaller",
+        "Required for TypeScript"
+      ],
+      "correctAnswer": "Escapes parent `overflow: hidden` clipping and isolated `z-index` Stacking Contexts cleanly",
+      "explanation": "Portals render outside constrained ancestors while keeping React context intact."
+    },
+    {
+      "id": "fesdq-4",
+      "question": "If you close a search dropdown inside `onBlur` instead of `document` `mousedown`, what bug often hits users?",
+      "options": [
+        "Dropdown never closes",
+        "`onBlur` fires BEFORE suggestion item `onClick` completes, unmounting the suggestion before click registers",
+        "Backspace stops working",
+        "CSS colors invert"
+      ],
+      "correctAnswer": "`onBlur` fires BEFORE suggestion item `onClick` completes, unmounting the suggestion before click registers",
+      "explanation": "Handle `mousedown` inside suggestions (`e.preventDefault()`) or outside click via `wrapperRef.contains(e.target)`."
+    },
+    {
+      "id": "fesdq-5",
+      "question": "In React Query / SWR, what does keying cache as `[\"dashboard\", userId]` instead of `[\"dashboard\"]` prevent?",
+      "options": [
+        "CSS layout shift",
+        "Brief flash of User A's cached private data if User B signs in immediately on the same browser tab",
+        "401 responses",
+        "Bundle size bloat"
+      ],
+      "correctAnswer": "Brief flash of User A's cached private data if User B signs in immediately on the same browser tab",
+      "explanation": "Scoping query keys by user identity guarantees tenant isolation in client RAM."
+    },
+    {
+      "id": "fesdq-6",
+      "question": "What happens to React Synthetic Events inside a `createPortal` child rendered under `document.body`?",
+      "options": [
+        "Events fail completely",
+        "Events STILL bubble up the React parent component hierarchy (not just real DOM parents)",
+        "They fire twice",
+        "They require `window.postMessage`"
+      ],
+      "correctAnswer": "Events STILL bubble up the React parent component hierarchy (not just real DOM parents)",
+      "explanation": "React event delegation follows the Fiber tree rather than physical DOM nesting."
+    },
+    {
+      "id": "fesdq-7",
+      "question": "Why does React Testing Library recommend `getByRole(\"button\", { name: ... })` over `getByTestId`?",
+      "options": [
+        "`getByTestId` is slower",
+        "`getByRole` verifies components expose genuine accessible ARIA roles and labels usable by screen readers & keyboards",
+        "`getByTestId` fails in Vite",
+        "Playwright forbids test IDs"
+      ],
+      "correctAnswer": "`getByRole` verifies components expose genuine accessible ARIA roles and labels usable by screen readers & keyboards",
+      "explanation": "Tests become automatic accessibility regressions."
+    },
+    {
+      "id": "fesdq-8",
+      "question": "How do you fix rapid double-clicks on an Optimistic toggle racing out of order with backend responses?",
+      "options": [
+        "Disable JavaScript Promises",
+        "Track latest request sequence/version per item or debounce/serialize toggles before syncing",
+        "Switch to `sessionStorage`",
+        "Use `React.memo`"
+      ],
+      "correctAnswer": "Track latest request sequence/version per item or debounce/serialize toggles before syncing",
+      "explanation": "Ignoring superseded earlier responses prevents old network replies from overwriting newer clicks."
+    },
+    {
+      "id": "fesdq-9",
+      "question": "Which HTML attribute / markup stops **CLS (Cumulative Layout Shift)** when loading images?",
+      "options": [
+        "Omitting `alt` text",
+        "Explicit `width` and `height` (or CSS `aspect-ratio`) reserving layout space before image bytes download",
+        "`loading=\"lazy\"` on all images",
+        "Using base64 inline SVG everywhere"
+      ],
+      "correctAnswer": "Explicit `width` and `height` (or CSS `aspect-ratio`) reserving layout space before image bytes download",
+      "explanation": "Prevents surrounding text from jumping downward once images arrive."
+    },
+    {
+      "id": "fesdq-10",
+      "question": "Why does Mock Service Worker (MSW) provide stronger integration tests than stubbing `window.fetch = jest.fn()`?",
+      "options": [
+        "MSW skips async waits",
+        "MSW intercepts real HTTP network paths so `api.js` header construction, query encoding, and error parsing run end-to-end",
+        "MSW compiles Java code",
+        "Jest forbids mocking fetch"
+      ],
+      "correctAnswer": "MSW intercepts real HTTP network paths so `api.js` header construction, query encoding, and error parsing run end-to-end",
+      "explanation": "Testing the real API client layer exposes bugs hidden by high-level mocks."
+    },
+    {
+      "id": "fesdq-11",
+      "question": "When are Micro-Frontends (Module Federation) worth adopting vs a clean Monorepo?",
+      "options": [
+        "On every small 2-person SaaS project",
+        "Only when large independent multi-team organizations deploy separate UI verticals on decoupled release cadences",
+        "Whenever you add dark mode",
+        "To replace TypeScript"
+      ],
+      "correctAnswer": "Only when large independent multi-team organizations deploy separate UI verticals on decoupled release cadences",
+      "explanation": "Small teams pay duplicate runtime/React/CSS complexity for zero real gain."
+    },
+    {
+      "id": "fesdq-12",
+      "question": "What is the cleanest 0-KB bundle replacement for heavy `moment.js` date formatting in modern React apps?",
+      "options": [
+        "jQuery UI",
+        "Native browser `Intl.DateTimeFormat` / `Intl.RelativeTimeFormat`",
+        "Redux Thunk",
+        "Babel Polyfill"
+      ],
+      "correctAnswer": "Native browser `Intl.DateTimeFormat` / `Intl.RelativeTimeFormat`",
+      "explanation": "Standard `Intl` APIs handle locale formatting at zero extra bundle bytes."
+    }
+  ]
+}

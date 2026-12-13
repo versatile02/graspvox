@@ -1,0 +1,650 @@
+{
+  "id": "node-express",
+  "slug": "node-express",
+  "name": "Node.js & Express.js Backend",
+  "paths": [
+    "mern"
+  ],
+  "orderIndex": 3,
+  "description": "Single-threaded Event Loop & libuv, Non-blocking vs CPU-bound work, Streams/Buffers, Express Middleware, Global Error Handling, Worker Threads/Cluster, JWT & Cookies, Helmet/Rate Limiting & Testing.",
+  "topics": [
+    {
+      "id": "node-libuv-event-loop",
+      "orderIndex": 1,
+      "title": "Node.js Single-Threaded Event Loop & libuv Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Node runs JavaScript on ONE V8 main thread while offloading network sockets to OS non-blocking kernels (`epoll`/`kqueue`) and file/crypto/DNS work to libuv's C++ **thread pool** (default `UV_THREADPOOL_SIZE = 4`). Event Loop phases iterate cleanly: `Timers -> Pending Callbacks -> Idle -> Poll (I/O) -> Check (setImmediate) -> Close`, draining `process.nextTick` + Microtasks between phases! Production pitfall: running synchronous `fs.readFileSync`, `bcrypt.hashSync`, or giant `JSON.parse()` blocks the single V8 thread for EVERY connected user simultaneously!",
+      "codeSnippet": "// NEVER call readFileSync or hashSync inside Express handlers!\napp.get('/api/users', async (req, res, next) => {\n  try {\n    const users = await User.find().lean(); // Offloads cleanly while serving other requests!\n    res.json(users);\n  } catch (err) { next(err); }\n});",
+      "spokenScript": "Node.js achieves high I/O concurrency on one V8 JavaScript thread by delegating non-blocking network sockets to OS kernels and file/crypto ops to libuv's C++ thread pool. Once callbacks finish, they pass cleanly through Event Loop phases from Timers and I/O Poll to setImmediate Check, draining nextTick and Promise microtasks between transitions. Because JS runs single-threaded, avoiding synchronous calls like readFileSync or hashSync keeps the event loop responsive for thousands of concurrent clients.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `process.nextTick()` and `setImmediate()`?",
+          "a": "`process.nextTick` fires immediately after the current JS stack finishes BEFORE the next Event Loop phase (careful of starvation!); `setImmediate` fires cleanly in the Check phase after I/O.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What shares `libuv`'s 4-thread pool by default (`UV_THREADPOOL_SIZE`)?",
+          "a": "`fs.*` async file ops, `crypto` (`pbkdf2`/`scrypt`/`randomBytes`), `zlib` compression, and `dns.lookup` (note HTTP/TCP sockets use OS epoll directly, NOT the thread pool!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does calling `bcrypt.hashSync` inside login cripple Express throughput?",
+          "a": "At ~100ms CPU per login, `hashSync` blocks the entire V8 thread so max throughput caps at 10 req/s for the ENTIRE server; always use async `bcrypt.hash`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-cpu-cluster-workers",
+      "orderIndex": 2,
+      "title": "Scaling Node: Cluster Module vs Worker Threads vs Child Processes",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "One Node process uses only 1 CPU core! Use **Cluster Mode** (or PM2 `-i max` / Kubernetes N pods) to fork N independent processes sharing one HTTP port across multi-core servers (isolated memory -> scaling HTTP throughput!). Use **`worker_threads`** inside one process when offloading heavy **CPU computation** (PDF rendering, image sharp resize, CSV parsing, ML math) sharing memory via `SharedArrayBuffer` without blocking the Express Event Loop! Use `child_process` (`spawn`) when calling external OS binaries (`ffmpeg`, `python`). Production pitfall: relying on Node in-memory `Map` rate limits breaks in Cluster Mode because each worker process has separate RAM—share state in Redis!",
+      "codeSnippet": "import { Worker } from 'node:worker_threads';\n// Offload heavy CPU calculation without stalling Express HTTP Event Loop:\nfunction runHeavyTask(workerData) {\n  return new Promise((resolve, reject) => {\n    const w = new Worker(new URL('./cpuWorker.js', import.meta.url), { workerData });\n    w.on('message', resolve); w.on('error', reject);\n  });\n}",
+      "spokenScript": "Because a single Node process uses only one CPU core, I scale HTTP traffic across all cores using multi-process clustering via PM2 or container replicas behind a load balancer. Whenever an endpoint still needs heavy CPU crunching like report generation or video metadata parsing, I isolate it cleanly in Node Worker Threads so the main HTTP event loop never stalls, keeping shared session or rate-limit state in Redis rather than worker RAM.",
+      "crossQuestions": [
+        {
+          "q": "Key difference between Cluster / `child_process` and `worker_threads`?",
+          "a": "Cluster forks separate OS processes with isolated V8 instances and separate heaps; `worker_threads` share one process and can share `ArrayBuffer` memory cheaply.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Should you use `worker_threads` for database/HTTP I/O?",
+          "a": "No! Async non-blocking I/O already runs efficiently on the main Event Loop via OS/libuv without extra thread memory.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does PM2 Cluster Mode enable zero-downtime `pm2 reload`?",
+          "a": "Boots new worker processes gracefully, waits until listening, stops sending new connections to old workers, and disconnects old workers cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-streams-buffers",
+      "orderIndex": 3,
+      "title": "Streams & Buffers (Handling Multi-GB Files Without OOM)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "`fs.readFile(\"huge.csv\")` buffers the ENTIRE 2GB file into V8 Heap—crashing with OOM on a 512MB container! **Node Streams** (`Readable`, `Writable`, `Duplex`, `Transform`) process data chunk-by-chunk (~64KB `Buffer` slices) in $O(1)$ constant memory! Always connect Streams via **`stream.promises.pipeline(read, gzip, write)`** instead of raw `.pipe()`: `pipeline` manages **Backpressure** automatically (pausing fast disk reads when slow HTTP socket drains) AND cleans up descriptors cleanly on mid-stream errors! Production pitfall: calling `stream1.pipe(stream2)` leaks open file handles silently if an intermediate Transform errors!",
+      "codeSnippet": "import { pipeline } from 'node:stream/promises';\nimport { createReadStream } from 'node:fs';\nimport { createGzip } from 'node:zlib';\n\napp.get('/export', async (req, res, next) => {\n  res.setHeader('Content-Encoding', 'gzip');\n  try { await pipeline(createReadStream('./big-report.csv'), createGzip(), res); }\n  catch (err) { next(err); } // Auto-destroys streams on error & respects backpressure!\n});",
+      "spokenScript": "Reading large files or S3 exports via fs.readFile buffers the whole payload in V8 memory and risks crashing containers. Using Node Streams processes data in tiny 64KB Buffer chunks in constant memory. I always connect readable, transform, and HTTP response streams using stream/promises pipeline instead of raw .pipe() because pipeline automatically enforces backpressure—pausing fast producers when slow clients lag—and closes every stream cleanly on errors.",
+      "crossQuestions": [
+        {
+          "q": "What is Stream **Backpressure**?",
+          "a": "When a fast Readable (local SSD) pushes chunks faster than a slow Writable (3G client socket) drains, buffering grows RAM until `write()` returns `false` signaling `Readable` to pause until `\"drain\"` fires.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a Node `Buffer`?",
+          "a": "A fixed-size raw binary memory allocation living outside V8's JS object heap for TCP packets, files, and crypto bytes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `pipeline` beat `.pipe()` in production?",
+          "a": "`.pipe()` does NOT forward errors or destroy upstream files if the client disconnects halfway (`ERR_STREAM_PREMATURE_CLOSE`), leaking file descriptors.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-express-middleware",
+      "orderIndex": 4,
+      "title": "Express Middleware Pipeline & Execution Flow",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Express runs an ordered chain of middleware `(req, res, next)` top-to-bottom: Request Logger -> `helmet()` -> `cors()` -> `express.json({ limit: \"100kb\" })` -> Auth Guard -> Route Handler -> Global 4-arg Error Middleware! Calling `next()` passes control forward; calling `next(err)` jumps straight to the error middleware skipping remaining normal routes! Production pitfall: forgetting `limit` on `express.json()` lets attackers send 500MB JSON bombs crashing RAM, and forgetting `return` before `res.status(401).json(...)` followed by `next()` triggers `Error [ERR_HTTP_HEADERS_SENT]`!",
+      "codeSnippet": "app.use(express.json({ limit: '100kb' })); // Bound body size against DoS!\nfunction requireAuth(req, res, next) {\n  const token = req.headers.authorization?.split(' ')[1];\n  if (!token) return res.status(401).json({ error: 'Unauthorized' }); // MUST return!\n  req.user = verifyJwt(token);\n  return next();\n}",
+      "spokenScript": "Express processes every HTTP request sequentially through an ordered middleware pipeline. Security middleware like Helmet, CORS, and bounded express.json body parsers run globally first, followed by route-level authentication and validation guards, and finally business handlers. Always remember to return cleanly after sending a response inside guard middleware—falling through into next() afterward triggers ERR_HTTP_HEADERS_SENT crashes.",
+      "crossQuestions": [
+        {
+          "q": "App-level `app.use()` vs Router-level `router.use()`?",
+          "a": "`app.use` mounts globally across the server; `express.Router()` groups feature routes (`/api/skills`) with scoped auth/validation middleware cleanly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a middleware hangs without calling `res.send()` or `next()`?",
+          "a": "The client request stays hung indefinitely until reverse proxy / socket timeout drops it.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why place `express.raw({ type: \"application/json\" })` BEFORE `express.json()` on webhook routes?",
+          "a": "Stripe/GitHub HMAC webhook verification needs exact unmodified raw bytes BEFORE `express.json()` parses and re-serializes whitespace!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-error-handling",
+      "orderIndex": 5,
+      "title": "Centralized Express Error Handling & Async Rejection Traps",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Express distinguishes error middleware strictly by **4 arguments**: `(err, req, res, next)` mounted LAST after all routes! In **Express 4**, throwing or rejecting inside an `async (req, res)` handler does **NOT** automatically trigger error middleware—it causes an `UnhandledPromiseRejection` crashing Node unless wrapped in `try/catch` calling `next(err)` or an `asyncHandler` wrapper! (**Express 5** fixes this natively). Production pitfall: returning `res.status(500).json({ stack: err.stack })` in production leaks internal file paths & package versions to hackers—hide stack traces when `NODE_ENV === \"production\"`!",
+      "codeSnippet": "const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);\n\n// Mounted LAST in app.js:\napp.use((err, req, res, next) => {\n  const status = err.statusCode || 500;\n  res.status(status).json({ error: status === 500 && process.env.NODE_ENV === 'production' ? 'Internal error' : err.message });\n});",
+      "spokenScript": "In Express, error-handling middleware is identified strictly by its 4-argument signature (err, req, res, next) placed at the very end of app setup. Because Express 4 does not catch rejected promises from async route handlers automatically, I wrap async controllers in a lightweight asyncHandler calling next(err), and keep stack traces strictly out of production HTTP error payloads while logging full context internally.",
+      "crossQuestions": [
+        {
+          "q": "How do you handle `404 Not Found` cleanly right before your global error handler?",
+          "a": "Mount an unmatched catch-all `app.use((req, res) => res.status(404).json({ error: \"Route not found\" }))` right BEFORE the 4-arg error middleware!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Operational errors vs Programmer bugs?",
+          "a": "Operational errors are expected runtime conditions (404 missing record, 400 invalid JSON, DB timeout -> handle cleanly); Programmer bugs (null dereference -> crash/restart container cleanly on `uncaughtException`!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How should Express respond to `process.on(\"unhandledRejection\")` / `uncaughtException`?",
+          "a": "Log error urgently, stop accepting HTTP traffic, close DB connections within timeout, and `process.exit(1)` so Docker/Kubernetes restarts a fresh healthy process.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-jwt-cookies-vs-storage",
+      "orderIndex": 6,
+      "title": "JWT Auth in Node: HttpOnly Cookies vs Authorization Header (localStorage)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Storing JWTs in `localStorage` lets JavaScript attach `Authorization: Bearer` easily across subdomains (`Vercel -> Render` with zero CSRF risk!), yet any **XSS** script can steal `localStorage`. Storing tokens inside **`HttpOnly; Secure; SameSite=Lax/Strict` Cookies** shields them completely from JS XSS theft, yet reintroduces **CSRF** protection needs (`csurf` / Origin check / `SameSite=Strict`) and requires `credentials: \"include\"` + exact `CORS origin` (no `*`)! Production pitfall: using `jwt.decode(token)` instead of **`jwt.verify(token, secret)`** skips signature validation completely—allowing anyone to forge admin tokens!",
+      "codeSnippet": "res.cookie('refreshToken', refreshJwt, {\n  httpOnly: true,   // Unreadable by document.cookie (XSS-safe!)\n  secure: process.env.NODE_ENV === 'production',\n  sameSite: 'lax',  // Mitigates cross-site CSRF\n  maxAge: 7 * 24 * 3600 * 1000\n});",
+      "spokenScript": "Storing authentication tokens involves balancing XSS versus CSRF protection. Putting access tokens in localStorage paired with Bearer headers immune-shields APIs from CSRF and works cleanly across decoupled Vercel and backend origins, provided XSS is blocked via strict escaping and CSP. For higher security—especially long-lived refresh tokens—I issue HttpOnly, Secure, SameSite cookies so browser JavaScript can never touch the credential.",
+      "crossQuestions": [
+        {
+          "q": "`jwt.decode()` vs `jwt.verify()` in `jsonwebtoken`?",
+          "a": "`decode()` merely Base64-parses JSON without verifying signature OR expiration—ALWAYS use `jwt.verify(token, secret, { algorithms: [\"HS256\"] })`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why explicitly pass `{ algorithms: [\"HS256\"] }` into `jwt.verify()`?",
+          "a": "Prevents algorithm-confusion attacks where an attacker switches RS256 -> HS256 signed with the public key.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What extra CORS header must React send when receiving `HttpOnly` cookies cross-origin?",
+          "a": "`credentials: \"include\"` in `fetch` (or `withCredentials: true` in Axios) plus exact `origin` & `credentials: true` in Express `cors()`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-security-helmet-ratelimit",
+      "orderIndex": 7,
+      "title": "Express Production Hardening: Helmet, Rate Limiting, CORS & Sanitization",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Never ship naked `express()`! Stack 4 baseline defenses: (1) **`helmet()`** (sets CSP, `X-Content-Type-Options: nosniff`, HSTS, strips `X-Powered-By: Express`!); (2) **`express-rate-limit`** (backed by `rate-limit-redis` in multi-instance deployments, strict tight limit like 10 req/15m on `/auth/login`!); (3) **Strict Schema Validation (`zod` / `joi`)** stripping unexpected body properties (stops **Mass Assignment** AND MongoDB **NoSQL `$gt`/`$ne` injection**!); (4) Set `app.set(\"trust proxy\", 1)` behind Render/Nginx so `req.ip` reads real user IP instead of the proxy's IP! Production pitfall: forgetting `app.set(\"trust proxy\", 1)` behind Render/Cloudflare rate-limits EVERY user globally under one proxy IP!",
+      "codeSnippet": "app.set('trust proxy', 1); // Crucial behind Render / Railway / Nginx proxies!\napp.use(helmet());\napp.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, max: 20 }));",
+      "spokenScript": "For hardening an Express API, I enable Helmet immediately to lock down security headers and strip X-Powered-By, validate every request body strictly with Zod to defeat Mass Assignment and NoSQL operator injection, and enforce strict rate limits on auth and AI routes backed by Redis. Crucially, behind reverse proxies like Render or Nginx, I configure trust proxy = 1 so rate limiters key by client IP rather than collapsing everyone onto the load balancer IP.",
+      "crossQuestions": [
+        {
+          "q": "What is NoSQL Operator Injection in Express + MongoDB?",
+          "a": "Sending `{\"email\": {\"$ne\": null}, \"password\": {\"$ne\": null}}` directly into `User.findOne(req.body)` matches the first user in DB! Enforce Zod string validation (`z.string().email()`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why strip `X-Powered-By: Express`?",
+          "a": "Hides framework fingerprinting from automated vulnerability scanners.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is HTTP Parameter Pollution (`?sort=asc&sort=desc`)?",
+          "a": "Duplicate query keys turn `req.query.sort` from String into an Array—breaking `.toLowerCase()` with 500 unless validated or coerced with `zod`/`hpp`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-zod-validation",
+      "orderIndex": 8,
+      "title": "Schema Validation Middleware (Zod / Joi) & Clean Architecture",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Validate `req.body`, `req.query`, and `req.params` at the route boundary via reusable `validate(zodSchema)` middleware returning clean `400 Bad Request` field errors AND stripping unknown fields automatically! Separating thin Express Routes -> Controllers -> Domain Services -> Repositories keeps Mongoose/SQL decoupled from HTTP req/res so unit testing business rules needs zero Express mocking. Production pitfall: forwarding `await User.create(req.body)` blindly lets callers set `role: \"admin\"` or `aiRequestsToday: -999`!",
+      "codeSnippet": "const validateBody = (schema) => (req, res, next) => {\n  const parsed = schema.safeParse(req.body);\n  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });\n  req.body = parsed.data; // Stripped & typed cleanly!\n  next();\n};",
+      "spokenScript": "Just like Jakarta @Valid DTOs in Spring Boot, I put Zod schema validation middleware right ahead of Express controllers to reject malformed inputs cleanly with 400 responses and strip unexpected fields before services ever run. Keeping Express req and res inside thin controllers while putting domain rules into plain Service modules prevents Mass Assignment and makes business logic trivial to test.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `schema.parse()` and `schema.safeParse()` in Zod?",
+          "a": "`parse()` throws a `ZodError` exception; `safeParse()` returns `{ success, data, error }` cleanly without exception overhead.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does stripping extra unknown keys protect security?",
+          "a": "Prevents attackers from smuggling internal attributes (`isAdmin`, `verified`) through `Object.assign` or ORM `.create(req.body)`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you coerce query params (`?page=2` -> number `2`) cleanly?",
+          "a": "`z.coerce.number().int().min(0).default(0)` parses URL string queries directly into validated integers!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-graceful-shutdown",
+      "orderIndex": 9,
+      "title": "Graceful Shutdown (SIGTERM), Keep-Alive & Zero-Downtime Reboots",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "When Docker/Render restarts a container, it sends **`SIGTERM`** (~10–30s before hard `SIGKILL`). If your Express process exits immediately (or never listens for `SIGTERM`), live DB writes abort halfway and users get `502 Bad Gateway`! **Graceful Shutdown flow:** (1) Catch `SIGTERM`/`SIGINT`; (2) Stop accepting new sockets via `server.close(...)`; (3) Close DB/Redis pools cleanly (`mongoose.connection.close()`, `redis.quit()`); (4) Exit `0` cleanly (with a 15s safety timeout `process.exit(1)`!). Production pitfall: running `nodemon` or npm scripts as PID 1 swallows `SIGTERM` signals cleanly unless Dockerfile `CMD [\"node\", \"server.js\"]` runs Node directly!",
+      "codeSnippet": "const server = app.listen(PORT);\nfunction shutdown(sig) {\n  console.log(`${sig} received, draining HTTP & DB connections...`);\n  server.close(async () => {\n    await Promise.allSettled([mongoose.disconnect(), redis.quit()]);\n    process.exit(0);\n  });\n  setTimeout(() => process.exit(1), 15_000).unref();\n}",
+      "spokenScript": "During container deploys, orchestrators send SIGTERM before force-killing processes. I always wire a SIGTERM handler that stops accepting new connections via server.close(), drains in-flight requests, gracefully closes MongoDB and Redis pools, and exits cleanly with a bounded forced-exit timeout. Running node directly as PID 1 in Docker—instead of npm start wrappers—ensures SIGTERM signals reach the process intact.",
+      "crossQuestions": [
+        {
+          "q": "Why does Dockerfile `CMD [\"npm\", \"start\"]` often break graceful shutdowns?",
+          "a": "`npm` runs as PID 1 and often fails forwarding `SIGTERM` down to child `node server.js`, causing 30s hangs followed by hard `SIGKILL`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `.unref()` on the 15s fallback `setTimeout` do?",
+          "a": "Allows Node to exit immediately if `server.close` finishes in 200ms rather than keeping the event loop alive for 15 empty seconds!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why must Node `server.keepAliveTimeout` exceed AWS ALB / Nginx idle timeout (~60s)?",
+          "a": "If Node closes an idle keep-alive socket at 5s while ALB reuses it at 5.1s, ALB returns intermittent random `502 Bad Gateway` errors!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-file-uploads-presigned",
+      "orderIndex": 10,
+      "title": "File Uploads: Multer Pitfalls vs S3 / Cloudinary Presigned URLs",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Parsing multipart files inside Node with `multer` (`memoryStorage` buffers entire files in RAM -> OOM!) or `diskStorage` (loses files on ephemeral Render/Heroku containers + breaks horizontal scaling!) stalls Node quickly at scale! **Production Pattern: Direct-to-Cloud Presigned URLs:** (1) Client requests `POST /api/uploads/presign` (file type + size check via JWT auth!); (2) Express uses AWS SDK `getSignedUrl(PutObjectCommand)` returning a 60-second signed S3 URL; (3) Browser uploads binary directly to S3 CDN (`0` bytes pass through Node!). Production pitfall: trusting client MIME type `file.mimetype` blindly lets attackers upload malicious `.html`/`.svg` scripts unless magic bytes & `Content-Disposition` / dedicated CDN domain isolation run!",
+      "codeSnippet": "// Backend mints 60s signed URL cleanly -> Browser PUTs binary straight to S3 (0 load on Node!)\nconst uploadUrl = await getSignedUrl(s3, new PutObjectCommand({\n  Bucket: process.env.S3_BUCKET, Key: `avatars/${req.user.id}.webp`, ContentType: 'image/webp'\n}), { expiresIn: 60 });",
+      "spokenScript": "Buffering large file uploads through Express via Multer consumes V8 memory or ephemeral local container disks that break horizontal scaling. In production, I use the Direct-to-Cloud Presigned URL pattern: Node validates auth, file extension, and size limits, mints a short-lived S3 or Cloudinary signed upload URL, and lets the browser stream binary payloads straight to object storage with zero load on our API servers.",
+      "crossQuestions": [
+        {
+          "q": "If you MUST accept small uploads in Express with Multer, what limits are mandatory?",
+          "a": "Strict `limits: { fileSize: 5 * 1024 * 1024 }`, file-type magic-byte validation (not just `.jpg` filename!), and streaming directly to S3 rather than `memoryStorage()`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why serve untrusted user uploads from a SEPARATE domain (`uploads-cdn.example.com`)?",
+          "a": "Prevents Stored XSS if an attacker sneaks an HTML/SVG script payload onto the same origin holding user cookies/localStorage.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you enforce max file size on S3 Presigned POST policies?",
+          "a": "Include `content-length-range` condition inside S3 Presigned POST policies so S3 itself rejects oversized payloads.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-memory-profiling",
+      "orderIndex": 11,
+      "title": "Debugging Slow Node APIs: Event Loop Lag, Compression & Heap Snapshots",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "Theory",
+      "concept": "Track **Event Loop Delay** (`perf_hooks.monitorEventLoopDelay()`)—if loop delay spikes above 50ms, synchronous JS CPU work (massive regex **ReDoS**, huge `JSON.stringify`, sync crypto) is blocking ALL users! Guard against **ReDoS** (catastrophic backtracking regexes like `(a+)+$` hanging Node at 100% CPU for minutes on crafted inputs). Enable `compression()` (or let Cloudflare/Nginx compress responses at edge to save Node CPU!). Production pitfall: running un-anchored complex regexes directly on untrusted user search queries opens an instant 1-request Denial-of-Service!",
+      "codeSnippet": "import { monitorEventLoopDelay } from 'node:perf_hooks';\nconst h = monitorEventLoopDelay({ resolution: 20 });\nh.enable(); // Exposes P99 event loop blocking latency in ms!",
+      "spokenScript": "When Node latency spikes without high DB CPU, the culprit is almost always Event Loop blocking. I measure loop delay directly via node:perf_hooks monitorEventLoopDelay and look for synchronous traps like giant JSON serialization, un-paginated loops, or catastrophic backtracking regexes causing ReDoS. For profiling, heap snapshots and --inspect flamegraphs pinpoint memory retention and hot CPU functions cleanly.",
+      "crossQuestions": [
+        {
+          "q": "What is **ReDoS** (Regular Expression Denial of Service) and how do you fix it?",
+          "a": "Nested quantifiers like `(a+)+` backtrack exponentially on non-matching strings freezing the single JS thread—escape regex inputs cleanly (`lodash.escapeRegExp`) or use linear `re2`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why offload gzip/Brotli `compression` to Nginx/CDN when possible?",
+          "a": "Compressing large JSON bodies consumes Node V8/libuv threads cleanly better saved for app logic.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Default Node.js V8 heap limit and how to raise it for big workers?",
+          "a": "Roughly ~1.5–4GB depending on 64-bit container RAM; configure `--max-old-space-size=2048` when needed inside RAM-constrained Docker containers.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-rest-testing",
+      "orderIndex": 12,
+      "title": "Testing Node & Express (Vitest/Jest + Supertest + Test DB Isolation)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Keep `app.js` (exports `app` cleanly without calling `app.listen()`) separate from `server.js` (calls `app.listen(PORT)`): then **Supertest** (`request(app).post(\"/api/auth/login\")`) tests your real Express middleware, validation, JWT guard, and status codes in-process WITHOUT fighting port conflicts! Run against an ephemeral test database (`mongodb-memory-server` or Docker Testcontainers), resetting collections cleanly in `beforeEach`. Production pitfall: calling `app.listen(8080)` inside `app.js` causes `EADDRINUSE` collisions whenever multiple parallel test files import `app`!",
+      "codeSnippet": "// app.js exports app cleanly; server.js binds port!\nimport request from 'supertest';\nimport { app } from '../src/app.js';\n\ntest('rejects missing JWT on protected route', async () => {\n  await request(app).get('/api/progress/dashboard').expect(401);\n});",
+      "spokenScript": "To make Express APIs effortlessly testable with Supertest, I separate app construction in app.js from socket binding in server.js. That lets Jest or Vitest run Supertest HTTP assertions directly against the real Express middleware chain—covering Zod validation, JWT guards, and controller formatting—with an isolated test database resetting cleanly between tests.",
+      "crossQuestions": [
+        {
+          "q": "Why avoid mocking Mongoose/Prisma completely on integration tests?",
+          "a": "Mocking DB drivers misses broken query syntax, missing unique indexes, and real validation errors—use unit mocks for Services and real/ephemeral DB for API tests.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you prevent slow `app.listen()` port collisions in parallel test runners?",
+          "a": "Supertest binds an ephemeral OS port (`0`) automatically per request when passed the un-started `app` instance!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What causes Jest \"did not exit one second after test run completed\"?",
+          "a": "Leaked open MongoDB/Redis connections or unclosed timers (`afterAll(() => mongoose.disconnect())` fixes it cleanly!).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-caching-sessions",
+      "orderIndex": 13,
+      "title": "Caching & Queues in Node (ioredis + BullMQ Delayed Workers)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Combine **`ioredis`** for sub-millisecond Cache-Aside (`redis.get/set(key, val, \"EX\", ttl)`) + distributed rate-limit Lua scripts, and **`BullMQ`** for reliable background queues (delayed email scheduling, retries with backoff, concurrency caps, separate Worker process!). Production pitfall: instantiating `new Redis()` inside every route handler leaks TCP sockets quickly—create ONE shared singleton Redis client with `maxRetriesPerRequest: null` (required for BullMQ workers) and monitor `\"error\"` events so transient Redis blips don't throw unhandled `\"error\"` crashes in Node!",
+      "codeSnippet": "import Redis from 'ioredis';\nexport const redis = new Redis(process.env.REDIS_URL);\nredis.on('error', (err) => console.error('Redis warning:', err.message)); // Stops EventEmitter crash!",
+      "spokenScript": "In Node backends, I use one shared ioredis singleton—always attaching an error listener so transient Redis drops never trigger uncaught EventEmitter crashes—for Cache-Aside reads and distributed rate limits, paired with BullMQ workers when tasks require delayed execution, retries, or background throttling like ReachInbox email scheduling.",
+      "crossQuestions": [
+        {
+          "q": "Why does omitting `.on(\"error\", ...)` on an `ioredis` EventEmitter crash the entire Node process?",
+          "a": "Node `EventEmitter` throws an uncaught fatal exception whenever an `\"error\"` event emits with zero registered listeners!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why run BullMQ Workers in a separate Node process (`worker.js`) from `api.js`?",
+          "a": "Heavy job bursts stay completely isolated from user-facing API latency and can scale independently.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if `REDIS_URL` uses TLS (`rediss://`) on cloud Redis providers?",
+          "a": "Configure `tls: { rejectUnauthorized: true }` cleanly in `ioredis` options.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "node-env-config-security",
+      "orderIndex": 14,
+      "title": "Startup Environment Validation & Node Security Hygiene",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Booting Express cleanly only to fail 20 minutes later because `JWT_SECRET` was `undefined` causes silent security holes (or `jwt.sign(payload, undefined)` crashing!). Validate ALL required `process.env` secrets at line 1 using Zod (`envSchema.parse(process.env)` -> **Fail Fast at Boot!**). Also guard against **Prototype Pollution** (`Object.assign(target, req.body)` with `__proto__` payload), use **Prisma/Parameterized SQL or Mongoose strict schemas**, and scan packages with `npm audit`! Production pitfall: `dotenv.config()` does nothing silently in production if `.env` isn't uploaded—ensure Zod validates real platform env vars identically.",
+      "codeSnippet": "import { z } from 'zod';\nexport const env = z.object({\n  PORT: z.coerce.number().default(8080),\n  DATABASE_URL: z.string().min(1),\n  JWT_SECRET: z.string().min(32),\n}).parse(process.env); // Crashes IMMEDIATELY at boot if any secret is missing or weak!",
+      "spokenScript": "Rather than discovering missing environment variables or weak JWT secrets mid-request in production, I validate process.env with a strict Zod schema at startup so the server fails fast and loudly on boot. Pair that with strict schema sanitization against prototype pollution and parameterized queries to maintain strong baseline security.",
+      "crossQuestions": [
+        {
+          "q": "What is Prototype Pollution in JavaScript servers?",
+          "a": "Merging untrusted JSON containing `\"__proto__\": { \"isAdmin\": true }` recursively onto plain objects pollutes `Object.prototype` across the entire Node process—fixed by `Object.create(null)` or schema-validated Zod copies.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NEVER pass `process.env` whole into client template props or health endpoints?",
+          "a": "Exposes `DATABASE_URL`, `JWT_SECRET`, and paid third-party API keys instantly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why keep `express` routes thin without raw `eval()` or `new Function()`?",
+          "a": "Arbitrary code execution (RCE) lets attackers run OS commands on your server.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "nep-1",
+      "title": "Write Express Async Wrapper + 4-Arg Global Error Handler",
+      "difficulty": "Easy",
+      "prompt": "Wrap async Express handlers cleanly without repetitive try/catch and hide internal 500 messages in production.",
+      "hint": "`asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)`.",
+      "solution": "const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);\n\napp.use((err, req, res, next) => {\n  const status = err.statusCode || 500;\n  res.status(status).json({\n    error: status === 500 && process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message\n  });\n});"
+    },
+    {
+      "id": "nep-2",
+      "title": "Implement Zod Body Validation + NoSQL Injection Defense Middleware",
+      "difficulty": "Easy",
+      "prompt": "Build `validateLogin` accepting strictly string `email` and `password` so `{\"email\": {\"$ne\": null}}` bounces with 400.",
+      "hint": "`z.object({ email: z.string().email(), password: z.string().min(6) })` strips/rejects objects cleanly.",
+      "solution": "const loginSchema = z.object({ email: z.string().email(), password: z.string().min(6) });\nconst validate = (schema) => (req, res, next) => {\n  const r = schema.safeParse(req.body);\n  if (!r.success) return res.status(400).json({ error: r.error.issues[0].message });\n  req.body = r.data;\n  next();\n};"
+    },
+    {
+      "id": "nep-3",
+      "title": "Stream Large NDJSON Export Safely With Backpressure (`pipeline`)",
+      "difficulty": "Medium",
+      "prompt": "Stream a 1GB database cursor or file compressed with gzip straight to `res` without loading it into V8 RAM.",
+      "hint": "Use `await pipeline(sourceStream, createGzip(), res)`.",
+      "solution": "import { pipeline } from 'node:stream/promises';\nimport { createGzip } from 'node:zlib';\n\napp.get('/api/export', async (req, res, next) => {\n  res.setHeader('Content-Type', 'application/x-ndjson');\n  res.setHeader('Content-Encoding', 'gzip');\n  try { await pipeline(Readable.from(cursorAsyncGenerator()), createGzip(), res); }\n  catch (err) { next(err); }\n});"
+    },
+    {
+      "id": "nep-4",
+      "title": "Build Graceful Shutdown Handler for Express + Mongo/Redis",
+      "difficulty": "Medium",
+      "prompt": "Drain HTTP connections on `SIGTERM` and close DB/Redis clients cleanly with a 15s unref fallback exit.",
+      "hint": "Call `server.close(async () => { ... process.exit(0); })` and `setTimeout(() => process.exit(1), 15000).unref()`.",
+      "solution": "for (const sig of ['SIGTERM', 'SIGINT']) {\n  process.on(sig, () => {\n    server.close(async () => {\n      await Promise.allSettled([mongoose.disconnect(), redis.quit()]);\n      process.exit(0);\n    });\n    setTimeout(() => process.exit(1), 15_000).unref();\n  });\n}"
+    },
+    {
+      "id": "nep-5",
+      "title": "Issue HttpOnly Refresh Cookie + Short-Lived Bearer Access JWT",
+      "difficulty": "Medium",
+      "prompt": "Set a secure Refresh Token cookie cleanly in Express without exposing it to XSS `document.cookie`.",
+      "hint": "`res.cookie(\"rt\", token, { httpOnly: true, secure: isProd, sameSite: \"lax\" })`.",
+      "solution": "res.cookie('refreshToken', refreshJwt, {\n  httpOnly: true,\n  secure: process.env.NODE_ENV === 'production',\n  sameSite: 'lax',\n  path: '/api/auth/refresh',\n  maxAge: 7 * 24 * 60 * 60 * 1000\n});"
+    },
+    {
+      "id": "nep-6",
+      "title": "Offload CPU Image/PDF Task to Worker Thread",
+      "difficulty": "Medium",
+      "prompt": "Write helper `runWorker(file, data)` wrapping Node `Worker` inside a Promise cleaning up listeners cleanly.",
+      "hint": "Resolve on `message`, reject on `error` and non-zero `exit`.",
+      "solution": "function runWorker(fileUrl, workerData) {\n  return new Promise((resolve, reject) => {\n    const worker = new Worker(fileUrl, { workerData });\n    worker.once('message', resolve);\n    worker.once('error', reject);\n    worker.once('exit', (code) => { if (code !== 0) reject(new Error('Worker exited ' + code)); });\n  });\n}"
+    },
+    {
+      "id": "nep-7",
+      "title": "Protect Auth Route Against Brute Force Behind Render Reverse Proxy",
+      "difficulty": "Easy",
+      "prompt": "Configure `trust proxy` and `express-rate-limit` on `/api/auth/login` (max 10 attempts / 15 mins per real client IP).",
+      "hint": "Set `app.set(\"trust proxy\", 1)` BEFORE `rateLimit(...)`.",
+      "solution": "app.set('trust proxy', 1);\nconst loginLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, standardHeaders: true });\napp.post('/api/auth/login', loginLimiter, loginController);"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "neq-1",
+      "question": "Why does calling `bcrypt.hashSync()` inside an Express login route destroy concurrency?",
+      "options": [
+        "bcrypt uses UDP sockets",
+        "Synchronous CPU work blocks the single V8 Event Loop thread for all users simultaneously",
+        "Express caches sync errors",
+        "MongoDB rejects sync hashes"
+      ],
+      "correctAnswer": "Synchronous CPU work blocks the single V8 Event Loop thread for all users simultaneously",
+      "explanation": "Always use async `bcrypt.hash` / `compare` which offloads cleanly onto `libuv` worker threads."
+    },
+    {
+      "id": "neq-2",
+      "question": "Why should `stream.promises.pipeline()` replace legacy `src.pipe(dest)` for streaming downloads?",
+      "options": [
+        "It converts CSV to SQL automatically",
+        "It propagates errors and destroys open streams cleanly on abort/failure instead of leaking file descriptors",
+        "`.pipe()` buffers the whole file in RAM first",
+        "Streams cannot work over HTTPS with `.pipe()`"
+      ],
+      "correctAnswer": "It propagates errors and destroys open streams cleanly on abort/failure instead of leaking file descriptors",
+      "explanation": "`pipeline()` handles error forwarding, teardown, and backpressure automatically."
+    },
+    {
+      "id": "neq-3",
+      "question": "In Express 4, what happens when an `async (req, res)` handler throws an Error without `try/catch` or wrapper?",
+      "options": [
+        "Express catches it and calls the 4-arg error middleware cleanly",
+        "It causes an UnhandledPromiseRejection crashing Node or leaving the HTTP request hung forever",
+        "Express returns 404 automatically",
+        "Helmet formats it cleanly"
+      ],
+      "correctAnswer": "It causes an UnhandledPromiseRejection crashing Node or leaving the HTTP request hung forever",
+      "explanation": "Express 4 requires `try/catch -> next(err)` or `asyncHandler` (resolved natively in Express 5)."
+    },
+    {
+      "id": "neq-4",
+      "question": "Why MUST `app.set(\"trust proxy\", 1)` be configured when deploying Express behind Render, Heroku, or Nginx?",
+      "options": [
+        "To enable HTTPS locally",
+        "So `req.ip` reads `X-Forwarded-For` real client IP rather than rate-limiting all global users under the proxy's single IP",
+        "To speed up `express.json()`",
+        "To disable CORS preflight"
+      ],
+      "correctAnswer": "So `req.ip` reads `X-Forwarded-For` real client IP rather than rate-limiting all global users under the proxy's single IP",
+      "explanation": "Without `trust proxy`, every user shares the reverse proxy's IP in `express-rate-limit`."
+    },
+    {
+      "id": "neq-5",
+      "question": "Difference between Node `Cluster Mode` and `Worker Threads`?",
+      "options": [
+        "Worker Threads only run in browsers",
+        "Cluster forks independent processes across CPU cores scaling HTTP traffic; Worker Threads run inside 1 process offloading CPU compute cleanly",
+        "Cluster shares memory directly via SharedArrayBuffer automatically",
+        "They are exact aliases"
+      ],
+      "correctAnswer": "Cluster forks independent processes across CPU cores scaling HTTP traffic; Worker Threads run inside 1 process offloading CPU compute cleanly",
+      "explanation": "Clusters isolate process memory scaling HTTP ports; Worker Threads offload heavy CPU tasks within a process."
+    },
+    {
+      "id": "neq-6",
+      "question": "Why is `jwt.decode(token)` a critical security flaw when used inside Express auth middleware?",
+      "options": [
+        "It runs slowly on long JWTs",
+        "It merely Base64-decodes claims WITHOUT checking cryptographic signature or expiration—allowing trivial forgery",
+        "It deletes cookies",
+        "It exposes Redis passwords"
+      ],
+      "correctAnswer": "It merely Base64-decodes claims WITHOUT checking cryptographic signature or expiration—allowing trivial forgery",
+      "explanation": "Always use `jwt.verify(token, secret, { algorithms: [\"HS256\"] })`."
+    },
+    {
+      "id": "neq-7",
+      "question": "Why does `express.json({ limit: \"100kb\" })` matter on public APIs?",
+      "options": [
+        "Turns XML into JSON automatically",
+        "Prevents attackers from flooding server RAM with 500MB JSON payload DoS requests",
+        "Enables GZip response headers",
+        "Speeds up Mongoose writes"
+      ],
+      "correctAnswer": "Prevents attackers from flooding server RAM with 500MB JSON payload DoS requests",
+      "explanation": "Always bound body parser limits tightly."
+    },
+    {
+      "id": "neq-8",
+      "question": "How does storing a Refresh Token inside an `HttpOnly` cookie protect users vs `localStorage`?",
+      "options": [
+        "Encrypts MongoDB automatically",
+        "Blocks browser JavaScript (`document.cookie` / XSS scripts) from reading the token value",
+        "Disables CORS completely",
+        "Stops all CSRF attacks automatically without SameSite"
+      ],
+      "correctAnswer": "Blocks browser JavaScript (`document.cookie` / XSS scripts) from reading the token value",
+      "explanation": "`HttpOnly` protects against XSS theft; pair with `SameSite=Lax/Strict` + `Secure` for CSRF/transport defense."
+    },
+    {
+      "id": "neq-9",
+      "question": "Why avoid `User.findOne(req.body)` directly in MongoDB login endpoints?",
+      "options": [
+        "req.body is always empty",
+        "NoSQL Operator Injection: sending `{\"password\": {\"$ne\": null}}` matches records without knowing the password",
+        "Mongoose forbids findOne on JSON",
+        "It doubles response size"
+      ],
+      "correctAnswer": "NoSQL Operator Injection: sending `{\"password\": {\"$ne\": null}}` matches records without knowing the password",
+      "explanation": "Validate primitive types strictly with Zod/Joi before querying."
+    },
+    {
+      "id": "neq-10",
+      "question": "Why separate `app.js` (Express setup) from `server.js` (`app.listen`)?",
+      "options": [
+        "Vite demands two files",
+        "Lets Supertest integration tests invoke Express directly in-memory without port-already-in-use conflicts",
+        "Makes Node use multiple CPU cores automatically",
+        "Prevents ReDoS attacks"
+      ],
+      "correctAnswer": "Lets Supertest integration tests invoke Express directly in-memory without port-already-in-use conflicts",
+      "explanation": "Decoupling app export from port binding makes automated API testing fast and parallel-safe."
+    },
+    {
+      "id": "neq-11",
+      "question": "Why is attaching `.on(\"error\", ...)` to a shared `ioredis` client mandatory in Node?",
+      "options": [
+        "Redis rejects connections without it",
+        "In Node, emitting `\"error\"` on an EventEmitter with zero listeners crashes the entire Node process immediately",
+        "It enables Redis clustering",
+        "It clears stale TTLs"
+      ],
+      "correctAnswer": "In Node, emitting `\"error\"` on an EventEmitter with zero listeners crashes the entire Node process immediately",
+      "explanation": "Always attach error handlers on Redis/Stream EventEmitters so transient blips log safely instead of crashing."
+    },
+    {
+      "id": "neq-12",
+      "question": "What happens if an Express middleware calls `res.status(401).json(...)` WITHOUT `return`, and then calls `next()`?",
+      "options": [
+        "Client receives two JSON bodies cleanly",
+        "Node crashes/logs `Error [ERR_HTTP_HEADERS_SENT]: Cannot set headers after they are sent to the client`",
+        "Express deletes the 401 header",
+        "Next route silently skips"
+      ],
+      "correctAnswer": "Node crashes/logs `Error [ERR_HTTP_HEADERS_SENT]: Cannot set headers after they are sent to the client`",
+      "explanation": "Always `return res.status(...).json(...)` when ending a request early."
+    }
+  ]
+}

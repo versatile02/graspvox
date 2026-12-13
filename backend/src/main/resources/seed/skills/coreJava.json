@@ -1,0 +1,783 @@
+{
+  "id": "core-java",
+  "slug": "core-java",
+  "name": "Core Java & JVM Internals",
+  "paths": [
+    "java-full-stack",
+    "backend"
+  ],
+  "orderIndex": 1,
+  "description": "JVM memory, ClassLoaders, GC, OOP & Composition, Strings, Collections internals, Generics, and Exceptions.",
+  "topics": [
+    {
+      "id": "java-jvm-jre-jdk",
+      "orderIndex": 1,
+      "title": "JDK, JRE & JVM Architecture (Write Once, Run Anywhere)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "JDK (Java Development Kit) is the full developer toolbox containing javac compiler, debugger, and JRE. JRE (Java Runtime Environment) bundles standard class libraries (java.lang, java.util) plus the JVM. The JVM executes platform-independent .class bytecode by interpreting or JIT-compiling hot loops into native CPU instructions. Production pitfall: shipping the full JDK in Docker images bloats image size by 150MB+ and exposes compiler tools—use slim JRE runtime images or jlink custom runtimes in production.",
+      "codeSnippet": "// Developer writes Hello.java -> JDK javac compiles to Hello.class bytecode\n// Target container only needs JRE + JVM to execute native CPU instructions\npublic class App {\n    public static void main(String[] args) {\n        System.out.println(\"Running on \" + System.getProperty(\"os.name\"));\n    }\n}",
+      "spokenScript": "JDK is the complete development kit containing javac and profiling tools on top of the JRE. JRE provides standard libraries and the JVM needed purely to run Java applications. The JVM acts as an abstraction layer that loads platform-neutral bytecode and translates it to native machine code for Windows or Linux. In production containers, we compile with the JDK in a build stage and ship only a minimal JRE runtime stage to cut size and attack surface.",
+      "crossQuestions": [
+        {
+          "q": "Is the JVM itself platform-independent?",
+          "a": "No. Bytecode (.class) is platform-independent, while the JVM binary itself is compiled specifically for Windows, Linux, or macOS.",
+          "aHinglish": "Nahi. Bytecode platform-independent hota hai, lekin JVM platform-dependent hoti hai—Windows ke liye Windows JVM aur Linux ke liye Linux JVM install hoti hai."
+        },
+        {
+          "q": "What is the difference between javac and java commands?",
+          "a": "javac compiles .java source files into .class bytecode; java launches the JVM, loads classes, and invokes public static void main.",
+          "aHinglish": "JIT compiler baar-baar chalne wale \"hot\" methods ko pehchan kar runtime par seedha native machine code mein compile kar deta hai taaki execution C-jaise fast ho."
+        },
+        {
+          "q": "What happens if you try running a Java 21 compiled .class file on a Java 17 JRE?",
+          "a": "The JVM throws UnsupportedClassVersionError because the class file major version (65) is newer than Java 17 supports (61).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "JDK ko ek poora kitchen samjho (developers ke liye javac compiler aur tools), JRE ko dining room (program run karne ka environment), aur JVM ko actual chef jo .class bytecode ko aapke Windows ya Linux CPU ke native machine code mein convert karke execute karta hai.",
+      "spokenScriptHinglish": "Java mein JVM, JRE aur JDK layered execution model follow karte hain. JVM platform-independent bytecode execute karta hai, JRE JVM + standard libraries deta hai app run karne ke liye, aur JDK JRE + compiler tools deta hai development ke liye."
+    },
+    {
+      "id": "java-classloader-jit",
+      "orderIndex": 2,
+      "title": "ClassLoader Subsystem, Delegation Model & JIT Compiler",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "The JVM loads classes lazily on demand through 3 phases: Loading, Linking (Verify, Prepare, Resolve), and Initialization. It uses Parent Delegation across Bootstrap ClassLoader (core java.*), Platform ClassLoader, and Application ClassLoader (your classpath) so custom user code can never spoof java.lang.String. The Execution Engine runs cold code via an Interpreter while C1/C2 JIT compilers compile frequently called \"hot\" methods directly into native machine code. Production pitfall: ClassNotFoundException occurs at runtime via reflection (`Class.forName`), whereas NoClassDefFoundError happens when a class compiled cleanly but vanished from the runtime classpath or failed static initialization.",
+      "codeSnippet": "public class LoaderDemo {\n    static { System.out.println(\"Class initialized once by ClassLoader\"); }\n    public static void main(String[] args) {\n        System.out.println(String.class.getClassLoader()); // null -> Bootstrap ClassLoader\n        System.out.println(LoaderDemo.class.getClassLoader()); // AppClassLoader\n    }\n}",
+      "spokenScript": "Java loads classes dynamically on first use via Bootstrap, Platform, and Application ClassLoaders using Parent Delegation—meaning child loaders delegate upward first so core classes like java.lang.String cannot be overridden. During execution, the JVM starts interpreting bytecode and tracks method invocation counters; once a loop or method turns hot, the JIT compiler compiles it directly to native CPU code with inlining optimizations.",
+      "crossQuestions": [
+        {
+          "q": "ClassNotFoundException vs NoClassDefFoundError?",
+          "a": "ClassNotFoundException is a checked exception when dynamically loading a class by name fails. NoClassDefFoundError is an Error when a class existed at compile time but is missing at runtime or threw inside a static block.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does JIT beat pure ahead-of-time compilation on long-running servers?",
+          "a": "JIT profiles live runtime call patterns to perform aggressive devirtualization, dead-branch elimination, and method inlining.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Metaspace in Java 8+?",
+          "a": "Metaspace replaced PermGen; it stores class metadata in native OS memory rather than fixed heap, preventing PermGen OOM errors unless unbounded dynamic proxies leak classes.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-memory-gc",
+      "orderIndex": 3,
+      "title": "Stack vs Heap Memory & Production Memory Leaks",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Every thread owns an isolated Stack storing method call frames, local primitives, and object references—fast LIFO memory cleared automatically on return. The Heap is one shared pool storing actual objects (`new`) and instance fields; when Stack frames overflow from infinite recursion you get StackOverflowError, and when live reachable objects exhaust Heap you get OutOfMemoryError. Production pitfall: even with GC, Java leaks memory whenever references stay unintentionally reachable in static caches, unclosed streams, or uncleaned ThreadLocal variables on pooled threads.",
+      "codeSnippet": "public class MemoryDemo {\n    private static final List<byte[]> LEAK_RISK = new ArrayList<>();\n    public static void main(String[] args) {\n        int localCount = 42; // Primitive lives directly on Stack frame\n        User u = new User(\"Arham\"); // Reference 'u' on Stack -> User object on Heap\n        process(u);\n    }\n    static void process(User ref) { /* New Stack frame sharing Heap pointer */ }\n}",
+      "spokenScript": "Thread stacks are isolated, LIFO memory regions holding method frames, primitive locals, and references, while the Heap is a single shared region where all objects live. Stack frames auto-clean on method return, whereas Heap objects are reclaimed by the Garbage Collector only when zero GC roots point to them. Even in Java, memory leaks still happen—most commonly via static collections growing unboundedly, event listeners never deregistered, or ThreadLocal state left behind on reused web server threads.",
+      "crossQuestions": [
+        {
+          "q": "What acts as a GC Root in Java?",
+          "a": "Active thread Stack local variables, static variables, active Thread objects, and JNI native references.",
+          "aHinglish": "StackOverflowError tab aata hai jab call stack bhar jaaye (mostly infinite recursion se). OutOfMemoryError tab aata hai jab Heap/Metaspace full ho jaaye aur GC space free na kar paaye."
+        },
+        {
+          "q": "Where does String \"abc\" vs new String(\"abc\") live?",
+          "a": "Literals live in the String Pool inside Heap (since Java 7); `new String(\"abc\")` forces a second distinct wrapper object on the regular Heap.",
+          "aHinglish": "Nahi. System.gc() sirf JVM ko ek request/suggestion deta hai, guarantee nahi karta ki GC turant chalega."
+        },
+        {
+          "q": "How would you diagnose a memory leak in production Spring Boot?",
+          "a": "Enable `-XX:+HeapDumpOnOutOfMemoryError`, inspect live dominator trees in Eclipse MAT or VisualVM, and find the static/cache map retaining MBs.",
+          "aHinglish": "Java 8+ se class metadata native OS memory ke Metaspace mein rehta hai, jabki static variables ke objects Heap mein store hote hain."
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Stack memory har thread ke liye ek tray stack jaisi hoti hai—isme method call frames, local primitives aur object references store hote hain aur method return hote hi LIFO order mein clear ho jaate hain. Heap memory ek shared warehouse hai jahan `new` se bane saare objects rehte hain. Jab kisi Heap object par koi live reference nahi bachta, Garbage Collector (GC) use automatically free kar deta hai.",
+      "spokenScriptHinglish": "Java memory mainly Thread Stacks aur shared Heap mein divided hoti hai. Stack fast LIFO memory hai jo method frames aur local variables rakhti hai, jabki Heap saare objects store karta hai. Jab objects unreachable ho jaate hain, Garbage Collector unhe mark-and-sweep karke memory leak rokta hai."
+    },
+    {
+      "id": "java-gc-g1gc",
+      "orderIndex": 4,
+      "title": "Garbage Collection (Young/Old Gen, G1GC & Try-With-Resources)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Most objects die young (HTTP request DTOs). Heap splits into Young Gen (Eden + Survivor S0/S1 for fast Minor GC) and Old/Tenured Gen (long-lived objects collected via Major/Mixed GC). Modern Java defaults to G1GC, splitting Heap into equal regions and prioritizing regions packed with the most garbage to keep Stop-The-World pauses predictable. Production pitfall: never rely on deprecated `finalize()` to close DB connections or sockets—its timing is non-deterministic and delays GC; always implement `AutoCloseable` with `try-with-resources`.",
+      "codeSnippet": "try (var conn = dataSource.getConnection();\n     var stmt = conn.prepareStatement(\"SELECT 1\")) {\n    stmt.executeQuery();\n} // AutoCloseable guarantees deterministic close even if exception throws!",
+      "spokenScript": "Java uses generational garbage collection because most objects are short-lived request DTOs. New objects enter Eden; survivors bounce between Survivor spaces before promoting to Old Gen. G1GC partitions the heap into small regions and collects garbage-dense regions first to meet target pause-time goals. For external resources like sockets or JDBC connections, we never use finalize—it is deprecated and unpredictable; we always use AutoCloseable with try-with-resources.",
+      "crossQuestions": [
+        {
+          "q": "Why does G1GC split heap into small regions instead of contiguous Young/Old blocks?",
+          "a": "It lets G1 estimate pause costs per region and collect only the highest-garbage regions within `-XX:MaxGCPauseMillis` limits.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can calling `System.gc()` force immediate garbage collection?",
+          "a": "No, it is merely a hint to the JVM and in production `-XX:+DisableExplicitGC` is often enabled to avoid full Stop-The-World pauses.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are ZGC / Shenandoah designed for?",
+          "a": "Ultra-low-latency heaps requiring sub-millisecond GC pauses even across tens of gigabytes of RAM.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-oop-composition",
+      "orderIndex": 5,
+      "title": "OOP 4 Pillars & Why Prefer Composition Over Inheritance",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Encapsulation hides fields behind validation methods; Inheritance expresses an IS-A hierarchy; Polymorphism lets one parent/interface reference invoke overridden child behavior dynamically at runtime; Abstraction hides complexity behind contracts. Production pitfall: deep inheritance hierarchies tightly couple subclasses to parent changes (\"fragile base class\") and limit you to single inheritance—prefer Composition (HAS-A dependency injection) for swappable behavior like PaymentGateway inside OrderService.",
+      "codeSnippet": "public class OrderService {\n    private final PaymentProcessor processor; // HAS-A composition, NOT inheritance!\n    public OrderService(PaymentProcessor processor) { this.processor = processor; }\n    public void checkout(double amt) { processor.charge(amt); } // Runtime polymorphism\n}",
+      "spokenScript": "Encapsulation protects invariants by keeping state private behind validated methods. Inheritance models strict IS-A reuse, while runtime polymorphism via method overriding allows callers to code against an interface and execute concrete implementations dynamically. In production Spring code, I strongly favor Composition over Inheritance—injecting collaborators like PaymentProcessor into OrderService keeps components loosely coupled, easy to mock in unit tests, and free from single-inheritance lock-in.",
+      "crossQuestions": [
+        {
+          "q": "Compile-time vs Runtime Polymorphism?",
+          "a": "Compile-time is method overloading resolved by parameter signatures during javac; Runtime is method overriding resolved dynamically on the actual Heap object type by the JVM.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can static or private methods be overridden?",
+          "a": "No. Static methods belong to the class (method hiding, not polymorphism), and private methods are invisible to subclasses.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When is Inheritance actually better than Composition?",
+          "a": "Only for genuine strict Liskov-substitutable IS-A taxonomies where the parent behavior will not surprise subclasses.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-abstract-vs-interface",
+      "orderIndex": 6,
+      "title": "Abstract Class vs Interface (Java 8+ Default & Static Methods)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "An interface defines a capability contract (CAN-DO) that unrelated classes can implement multiple of (`Comparable`, `Serializable`), with implicit `public static final` constants and optional `default`/`static`/`private` helper methods since Java 8/9. An abstract class defines a shared partial template (IS-A) with constructors, mutable instance state, and protected helpers. Production pitfall: if a class implements two interfaces defining the same `default` method signature, javac refuses to compile unless you override and explicitly disambiguate via `InterfaceA.super.log()`.",
+      "codeSnippet": "interface Auditable {\n    default void audit(String msg) { System.out.println(\"[AUDIT] \" + msg); }\n}\ninterface Metrics {\n    default void audit(String msg) { System.out.println(\"[METRIC] \" + msg); }\n}\nclass PaymentService implements Auditable, Metrics {\n    @Override\n    public void audit(String msg) { Auditable.super.audit(msg); } // Resolves diamond!\n}",
+      "spokenScript": "I use an abstract class when subclasses share a genuine IS-A lineage, constructors, or mutable state. I use an interface to define a pluggable CAN-DO contract that any class—regardless of inheritance tree—can adopt, since Java supports multiple interface implementation. Even though Java 8 added default and static methods to interfaces for backward-compatible evolution, interfaces still cannot hold mutable instance fields or constructors.",
+      "crossQuestions": [
+        {
+          "q": "Can an abstract class have a constructor if it cannot be instantiated directly?",
+          "a": "Yes, subclasses call it via super() to initialize shared base fields.",
+          "aHinglish": "Compiler implementing class ko force karega ki wo method override kare aur explicitly InterfaceA.super.method() call karke ambiguity resolve kare."
+        },
+        {
+          "q": "Why did Java 8 introduce default methods in interfaces?",
+          "a": "To add methods like `.stream()` onto `Collection` without breaking millions of existing custom Collection implementations.",
+          "aHinglish": "Haan! Bina kisi abstract method ke bhi class ko abstract mark karne se uska direct object (`new`) nahi banaya ja sakta, sirf extend kiya ja sakta hai."
+        },
+        {
+          "q": "How do Java 9 private interface methods help?",
+          "a": "They let multiple `default` methods in the same interface share helper code without exposing it as part of the public API.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Abstract Class tab use karo jab related classes common state (instance variables, constructors) aur partial logic share karein (\"is-a\" relation). Interface tab use karo jab alag-alag classes ko ek common capability ya contract dena ho (\"can-do\"). Java 8+ ke baad interfaces mein default aur static methods bhi aa gaye hain.",
+      "spokenScriptHinglish": "Abstract class related classes ke liye partial template hoti hai jisme constructors aur mutable fields ho sakte hain. Interface pure contract hota hai jise ek class multiple times implement kar sakti hai—Spring Boot mein service contracts ke liye interfaces best hain."
+    },
+    {
+      "id": "java-strings-immutability",
+      "orderIndex": 7,
+      "title": "String Immutability, String Pool & StringBuilder vs StringBuffer",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`String` is `final` and its backing `byte[]` cannot be mutated after construction. That enables String Pool interning (reusing literals safely across threads), security for DB URLs/file paths, and cached `hashCode` so `String` keys stay fast in `HashMap`. Production pitfall: concatenating Strings with `+` inside a loop creates $O(N^2)$ garbage objects—use non-synchronized `StringBuilder` inside single-threaded loops (prefer over slower synchronized `StringBuffer`), and never compare strings with `==` (compares memory addresses instead of `.equals()`).",
+      "codeSnippet": "String a = \"java\";\nString b = new String(\"java\").intern(); // Points to same pool literal\nSystem.out.println(a == b); // true (same pool ref), still ALWAYS use .equals()!\n\nStringBuilder sb = new StringBuilder();\nfor (int i = 0; i < 1000; i++) sb.append(i); // O(N) mutable buffer",
+      "spokenScript": "String is immutable in Java so literals can safely be pooled in the String Pool, shared across threads without locking, and cached for HashMap hashCodes. Because Strings never mutate, concatenating inside a loop allocates a fresh copy every iteration in O(N^2) time; so for dynamic building I use StringBuilder, which is unsynchronized and fast, unlike legacy synchronized StringBuffer. And in production comparisons I always use equals rather than double-equals.",
+      "crossQuestions": [
+        {
+          "q": "Why does `char[]` or `Vault` beat `String` for storing passwords in memory?",
+          "a": "Strings remain cached in the String Pool until GC sweeps them, visible in heap dumps; `char[]` can be zeroed out immediately with Arrays.fill.",
+          "aHinglish": "== memory references compare karta hai (kya dono same object point kar rahe hain), jabki .equals() actual characters compare karta hai. Values ke liye hamesha .equals() use karo."
+        },
+        {
+          "q": "Does `\"a\" + \"b\"` inside one statement allocate StringBuilder at runtime?",
+          "a": "No, javac folds compile-time string literal concatenation directly into `\"ab\"`.",
+          "aHinglish": "intern() check karta hai ki String Pool mein equal string hai ya nahi; agar hai toh wahi reference return karta hai, warna pool mein add karke return karta hai."
+        },
+        {
+          "q": "What changed in Java 9 String internal storage (Compact Strings)?",
+          "a": "Replaced UTF-16 `char[]` (2 bytes/char) with `byte[]` plus a 1-byte coder flag, halving memory for ASCII strings.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Java mein Strings immutable hoti hain—ek baar ban gayi toh unke characters change nahi ho sakte. String literals Heap ke String Constant Pool mein store hote hain taaki duplicate literals same memory share karein. Loop mein String jodne se har baar naya object banta hai (O(N^2)), isliye loops mein StringBuilder (fast) ya StringBuffer (thread-safe) use karo.",
+      "spokenScriptHinglish": "String immutability se String Constant Pool memory bachata hai, sensitive data safe rehta hai, aur hashCode cache hone ki wajah se String best HashMap key banta hai. Loops mein concatenation ke liye StringBuilder O(1) amortized time deta hai."
+    },
+    {
+      "id": "java-equals-hashcode",
+      "orderIndex": 8,
+      "title": "The equals() & hashCode() Contract (HashMap Keys Trap)",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Rule 1: If `a.equals(b)` is true, `a.hashCode() == b.hashCode()` MUST hold. Rule 2: Different objects CAN collide on the same hashCode. By default, `Object.equals()` checks pointer identity (`==`). Production pitfall: overriding `equals()` without overriding `hashCode()` causes identical business objects to land in different HashMap buckets (`map.get()` returns `null`!), and using mutable fields inside `hashCode()` strands keys permanently if mutated after insertion.",
+      "codeSnippet": "public final class OrderKey {\n    private final String tenant;\n    private final long id;\n    @Override\n    public boolean equals(Object o) {\n        if (this == o) return true;\n        if (!(o instanceof OrderKey k)) return false;\n        return id == k.id && Objects.equals(tenant, k.tenant);\n    }\n    @Override\n    public int hashCode() { return Objects.hash(tenant, id); }\n}",
+      "spokenScript": "The contract states two equal objects must always yield the exact same hashCode, though unequal objects may share a hash collision. HashMap relies on hashCode first to jump straight to a bucket and then uses equals to find the exact match. If you override equals without hashCode, two logically equal keys generate different memory hashes and HashSet allows duplicates. Also, hash keys should be immutable so mutating a field never strands the entry in the wrong bucket.",
+      "crossQuestions": [
+        {
+          "q": "What happens if you hardcode `hashCode()` to always return `1`?",
+          "a": "It satisfies the contract technically, but every key collides into a single bucket, degrading HashMap lookups from O(1) to O(N) / O(log N).",
+          "aHinglish": "Object map mein \"kho\" jaayega! Naya hashCode alag bucket mein dhoondhega jabki entry purani bucket mein padi hogi. Map keys hamesha immutable rakho."
+        },
+        {
+          "q": "Do Java 17 `record` types implement `equals()` and `hashCode()` automatically?",
+          "a": "Yes! Records auto-generate canonical value-based equals, hashCode, and toString from all components.",
+          "aHinglish": "Save karne se pehle @GeneratedValue id null hoti hai, isliye Set mein save se pehle aur baad mein hashCode badal sakta hai—natural unique key (jaise UUID ya email) use karna safe hota hai."
+        },
+        {
+          "q": "Why should JPA `@Entity` classes be cautious overriding `hashCode()` using auto-generated `@Id`?",
+          "a": "Because `@Id` is null before persist and non-null afterward, mutating hashCode inside a HashSet across persistence.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "HashMap aur HashSet pehle hashCode() se bucket dhoondhte hain aur phir us bucket ke andar equals() se match confirm karte hain. Agar aapne sirf equals() override kiya aur hashCode() nahi kiya, toh do barabar objects alag buckets mein jaayenge aur HashMap.get() null de dega.",
+      "spokenScriptHinglish": "Contract ke hisab se agar do objects equals() se equal hain, toh unka hashCode() bhi zaroor same hona chahiye. Agar hashCode() override nahi kiya toh equal keys HashMap mein alag buckets mein chali jaayengi aur lookup fail ho jaayega."
+    },
+    {
+      "id": "java-final-finally-finalize",
+      "orderIndex": 9,
+      "title": "final, finally & finalize (And Try-With-Resources Execution Order)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`final` is a modifier: prevents variable reassignment (for references, you cannot repoint the pointer, though object contents can still mutate!), stops method overriding, and prevents class subclassing. `finally` is a `try/catch` block guaranteed to run for cleanup regardless of exceptions—except `System.exit()` or JVM crash. `finalize()` was a deprecated Object hook before GC reclamation, removed for removal in Java 18. Production pitfall: returning inside a `finally` block silently swallows exceptions thrown in `try`/`catch`!",
+      "codeSnippet": "final List<String> tags = new ArrayList<>();\ntags.add(\"java\"); // Valid! Reference is final, List itself is mutable (use List.of() for immutability)\n// tags = new ArrayList<>(); // Compile error!",
+      "spokenScript": "final restricts mutation or extension: a final variable cannot be reassigned, a final method cannot be overridden, and a final class like String cannot be subclassed. finally is an exception-handling block that runs reliably whether try succeeds or throws, unless the JVM exits abruptly. finalize is an obsolete pre-GC hook that we never use today because try-with-resources handles deterministic cleanup without slowing garbage collection.",
+      "crossQuestions": [
+        {
+          "q": "How do you make a List truly unmodifiable, not just a `final` reference?",
+          "a": "Wrap or create it with `List.of(...)` or `Collections.unmodifiableList(...)`, and perform defensive copies in constructors.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if `try` returns `1` and `finally` returns `2`?",
+          "a": "The method returns `2`—and worse, if `try` threw an exception, returning from `finally` suppresses the exception completely.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does a `finally` block NOT run?",
+          "a": "If `System.exit()` runs, a daemon thread terminates when all user threads exit, or the OS kills the JVM process (SIGKILL).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-exceptions",
+      "orderIndex": 10,
+      "title": "Exception Hierarchy (Checked vs Unchecked) & Custom Exceptions",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`Throwable` splits into `Error` (unrecoverable JVM issues like OutOfMemoryError—never catch) and `Exception`. `RuntimeException` and subclasses are **Unchecked** (compiler does not force try/catch, e.g. `NullPointerException`, `IllegalArgumentException`); all other `Exception` subclasses are **Checked** (`IOException`, `SQLException`). Production pitfall: swallowing exceptions in empty `catch (Exception e) {}` hides root causes in production logs—always log with context or wrap in domain unchecked exceptions like `ResourceNotFoundException` preserving the original `cause`.",
+      "codeSnippet": "public class ResourceNotFoundException extends RuntimeException {\n    public ResourceNotFoundException(String msg, Throwable cause) {\n        super(msg, cause); // Preserves stack trace chain!\n    }\n}",
+      "spokenScript": "All exceptions descend from Throwable: Errors represent unrecoverable JVM failures we never catch, Checked exceptions force callers to declare or handle recoverable external faults like IOException, and Unchecked RuntimeExceptions represent programming or business errors like invalid inputs. In modern Spring Boot APIs, I prefer wrapping low-level exceptions into custom RuntimeExceptions with original cause chaining so a single @RestControllerAdvice maps them cleanly to HTTP 4xx/5xx responses.",
+      "crossQuestions": [
+        {
+          "q": "Why do Spring Boot transactions only roll back automatically on Unchecked RuntimeExceptions?",
+          "a": "Spring assumes checked exceptions may be expected business outcomes, whereas RuntimeExceptions represent unexpected faults—override with `@Transactional(rollbackFor = Exception.class)` if needed.",
+          "aHinglish": "Haan, finally hamesha chalta hai chahe return hi kyun na ho—sirf System.exit(0) ya fatal JVM crash hone par nahi chalta."
+        },
+        {
+          "q": "What rule governs throwing checked exceptions when overriding a parent method?",
+          "a": "An overriding child method cannot declare broader checked exceptions than the parent signature (though it may declare narrower ones or RuntimeExceptions).",
+          "aHinglish": "Spring @Transactional by default sirf RuntimeException par rollback karta hai, aur unchecked exceptions controller/service signatures ko clean rakhti hain."
+        },
+        {
+          "q": "Why pass `cause` into custom exception constructors?",
+          "a": "Without passing `cause`, the root SQL or network stack trace vanishes from logs.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Saare errors Throwable se inherit karte hain. Error (jaise OutOfMemoryError) system-level crash hai jise catch nahi karna chahiye. Checked exceptions (IOException, SQLException) compile time par enforce hoti hain. Unchecked exceptions (RuntimeException jaise NullPointerException ya custom API exceptions) runtime par aati hain aur try-with-resources streams ko auto-close karta hai.",
+      "spokenScriptHinglish": "Checked exceptions compile-time par handle ya declare karni padti hain, jabki Unchecked (RuntimeException) code ko clean rakhti hain—Spring Boot APIs mein custom business errors ke liye unchecked exceptions best hoti hain, aur resources ke liye try-with-resources use karte hain."
+    },
+    {
+      "id": "java-comparable-comparator",
+      "orderIndex": 11,
+      "title": "Comparable vs Comparator (Sorting Strategies & Overflow Trap)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "`Comparable<T>` lives INSIDE the domain class (`implements Comparable<Employee>`) defining its single natural default ordering via `compareTo(T other)`. `Comparator<T>` lives OUTSIDE (`Comparator.comparing(Employee::getSalary).reversed()`) letting callers sort the same entity by multiple criteria without editing the class. Production pitfall: writing `return a.id - b.id` inside a comparator can silently overflow integer bounds (`Integer.MIN_VALUE - 10` wraps positive!)—always use `Integer.compare(a.id, b.id)`.",
+      "codeSnippet": "List<Employee> list = new ArrayList<>(employees);\nlist.sort(\n    Comparator.comparing(Employee::getSalary, Comparator.reverseOrder())\n              .thenComparing(Employee::getName)\n); // Safe, null-friendly, multi-field sorting!",
+      "spokenScript": "Comparable defines one natural default ordering right inside the entity using compareTo, such as sorting Users by id. Comparator decouples sorting logic externally via compare, allowing multiple dynamic sort orders like sorting by salary descending then name ascending without modifying domain classes. I always use Integer.compare or Comparator.comparing rather than raw subtraction like a minus b, which causes subtle integer overflow bugs on extreme values.",
+      "crossQuestions": [
+        {
+          "q": "What happens if you add objects to a `TreeSet` that neither implement `Comparable` nor receive a `Comparator`?",
+          "a": "TreeSet throws `ClassCastException` on the first/second insertion because it requires ordering to balance its Red-Black tree.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle null fields safely in Java 8 Comparators?",
+          "a": "Wrap key comparators using `Comparator.nullsLast(...)` or `Comparator.nullsFirst(...)`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Should `compareTo()` stay consistent with `equals()`?",
+          "a": "Ideally yes—especially in `TreeSet` / `TreeMap`, which use `compareTo() == 0` instead of `equals()` to determine key equality!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-arraylist-linkedlist",
+      "orderIndex": 12,
+      "title": "ArrayList vs LinkedList (CPU Cache Locality vs Big-O)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`ArrayList` uses a contiguous resizable `Object[]` array (default capacity 10, grows 1.5x via `Arrays.copyOf`): random index access `get(i)` is $O(1)$ and contiguous elements exploit CPU L1 cache prefetching. `LinkedList` allocates doubly-linked `Node` wrappers scattered across Heap (`prev`, `item`, `next`): `get(i)` is $O(N)$ traversal and wastes ~3x memory per element. Production pitfall: despite textbook claims, `ArrayList` beats `LinkedList` even on many mid-list insertions in real JVMs due to cache locality; prefer `ArrayDeque` for queues/stacks and `ArrayList` for almost everything else.",
+      "codeSnippet": "// Pre-size ArrayList when row count is known to eliminate 1.5x copyOf reallocations\nList<UserDto> result = new ArrayList<>(expectedSize);\nDeque<Task> queue = new ArrayDeque<>(); // Faster than LinkedList for Queue/Stack!",
+      "spokenScript": "ArrayList backs data with a contiguous array growing by 50 percent when full, giving O(1) random access and great CPU cache locality. LinkedList uses doubly-linked Node objects scattered in memory, making random reads O(N) with heavy pointer overhead. In real production Java, ArrayList is almost always faster than LinkedList except for heavy head/tail removals, and even for queues or stacks I pick ArrayDeque instead of LinkedList.",
+      "crossQuestions": [
+        {
+          "q": "How much does `ArrayList` grow when capacity fills?",
+          "a": "By 1.5x (`oldCapacity + (oldCapacity >> 1)`), giving amortized O(1) append complexity.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why pre-allocate `new ArrayList<>(size)` before mapping 10,000 DTOs?",
+          "a": "Avoids repeated array allocations and System.arraycopy pauses during growth.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `CopyOnWriteArrayList` best suited for?",
+          "a": "Very read-heavy, tiny listener lists (e.g. 99.9% reads, rare writes), because every write copies the entire array.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-collections-hashmap",
+      "orderIndex": 13,
+      "title": "HashMap Internals, Resizing & Java 8 Red-Black Treeification",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "HashMap maintains an array of buckets (default capacity 16, load factor 0.75 -> resizes 2x at 12 entries). On `put(k, v)`, it computes `hash(k)` (mixing high bits down to reduce collisions), maps to `index = (n - 1) & hash`, checks `hash ==` then `equals()`. Before Java 8, collisions formed linked lists, leaving HashMap vulnerable to $O(N)$ hash-flooding DoS attacks. In Java 8+, when one bucket reaches **8 nodes** (and total table capacity >= **64**), that bucket converts into a balanced **Red-Black Tree** ($O(log N)$ worst case), untreeifying back at 6. Production pitfall: forgetting to pre-size (`HashMap.newHashMap(expected)`) or mutating key objects breaks lookups.",
+      "codeSnippet": "// capacity >= 64 && bucket chain >= 8 -> LinkedList converts to Red-Black Tree!\nMap<String, Integer> freq = HashMap.newHashMap(100); // Java 19+ safe pre-sizing\nfreq.merge(\"java\", 1, Integer::sum);",
+      "spokenScript": "Internally, HashMap stores entries in a power-of-two bucket array starting at 16 with a 0.75 load factor. It hashes the key, spreads high bits, and uses bitwise AND to select a bucket, walking collisions with equals. Since Java 8, if a single bucket hits 8 entries and table capacity is at least 64, that bucket treeifies into a Red-Black Tree so even worst-case collisions stay O(log N) instead of O(N). Note it allows one null key at bucket 0 and is never thread-safe.",
+      "crossQuestions": [
+        {
+          "q": "Why must HashMap capacity always be a power of 2?",
+          "a": "So `(capacity - 1) & hash` acts as an ultra-fast bitmask instead of expensive modulo division, and resizing just shifts keys cleanly by 1 bit.",
+          "aHinglish": "Concurrent writes mein data loss ya race condition ho sakti hai. Multithreaded code mein ConcurrentHashMap use karo jo per-bucket synchronization aur CAS use karta hai."
+        },
+        {
+          "q": "What happened during HashMap resize in Java 7 under concurrent writes?",
+          "a": "Java 7 inserted at the head while moving buckets, creating circular linked-list infinite loops that pegged CPUs at 100%; Java 8 fixed node order, though ConcurrentHashMap is still required for concurrency.",
+          "aHinglish": "HashMap mein koi order nahi hota (O(1)). LinkedHashMap insertion/access order rakhta hai (LRU cache ke liye best). TreeMap keys ko Red-Black Tree mein sorted rakhta hai (O(log N))."
+        },
+        {
+          "q": "Why treeify at threshold 8 specifically?",
+          "a": "Under Poisson hash distribution, reaching 8 entries in one bucket has probability under one in ten million unless keys have bad hashes or attack patterns.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "HashMap internally 16 buckets ka ek array use karta hai (load factor 0.75). Jab aap put(key, val) call karte ho, toh key ka hashCode() nikal kar bucket index calculate hota hai. Same bucket mein collision hone par LinkedList banti hai, aur Java 8+ mein 8 nodes se zyada hone par Red-Black Tree ban jaata hai O(log N) lookup ke liye.",
+      "spokenScriptHinglish": "HashMap buckets ka array maintain karta hai (default capacity 16, resize at 12 entries). Hash collision hone par pehle LinkedList use hoti hai, aur Java 8 ke baad bucket size 8 cross karne par (table >= 64) wo Red-Black Tree mein convert ho jaata hai."
+    },
+    {
+      "id": "java-hashset-linked-treemap",
+      "orderIndex": 14,
+      "title": "HashSet, LinkedHashMap (LRU Cache) & TreeMap Internals",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "`HashSet` is literally a thin wrapper around a `HashMap<E, Object>` using a single static `PRESENT` dummy object as value—every element becomes a Map key! `LinkedHashMap` overlays a doubly-linked list across HashMap entries to preserve insertion order or **access order** (allowing a 6-line LRU Cache via `removeEldestEntry`). `TreeMap` uses a Red-Black Tree keeping keys sorted in $O(log N)$ for range queries like `floorKey`/`subMap`. Production pitfall: calling `HashSet.contains()` on a custom class without `equals/hashCode` returns false unexpectedly.",
+      "codeSnippet": "// Production 6-line LRU Cache using LinkedHashMap(cap, loadFactor, accessOrder=true)\nMap<String, String> lru = new LinkedHashMap<>(16, 0.75f, true) {\n    @Override\n    protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {\n        return size() > 100;\n    }\n};",
+      "spokenScript": "HashSet simply delegates internally to a HashMap where each element is stored as a key mapped to one shared dummy Object. When order matters, LinkedHashMap adds a doubly-linked list through entries to track insertion order or access order, making it super easy to build an O(1) LRU cache by overriding removeEldestEntry. When I need sorted keys or range queries like floorKey, I use TreeMap backed by a Red-Black Tree.",
+      "crossQuestions": [
+        {
+          "q": "Does `TreeMap` allow `null` keys?",
+          "a": "No! Comparing `null` throws `NullPointerException`, whereas `HashMap` and `LinkedHashMap` permit one null key.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does LRU eviction work in `LinkedHashMap` with `accessOrder = true`?",
+          "a": "Both `get()` and `put()` move the touched node to the tail, so the eldest entry sits right at the head for O(1) removal.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When would you pick `EnumSet` / `EnumMap` over `HashSet`?",
+          "a": "Always for enum keys—they use compact bit vectors or flat arrays indexed by enum ordinal with zero hashing overhead.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-concurrenthashmap",
+      "orderIndex": 15,
+      "title": "ConcurrentHashMap Internals (CAS + Per-Bucket Synchronization)",
+      "priority": "Must-Know",
+      "difficulty": "Advanced",
+      "roundType": "Theory",
+      "concept": "`Hashtable` and `Collections.synchronizedMap()` acquire one giant lock on the entire map—every read and write blocks everyone else. Java 8+ `ConcurrentHashMap` eliminated Java 7 fixed segments: reads use `volatile` node pointers without locks, inserting into an empty bucket uses lock-free CPU CAS (`Compare-And-Swap`), and colliding writes synchronize **only** the head node of that single bucket! Production pitfall: `ConcurrentHashMap` strictly forbids `null` keys/values, and multi-step `if (!map.containsKey(k)) map.put(k, v)` is STILL a race condition unless you use atomic `computeIfAbsent`!",
+      "codeSnippet": "ConcurrentHashMap<String, LongAdder> counters = new ConcurrentHashMap<>();\n// Atomic single-bucket lock even across threads!\ncounters.computeIfAbsent(\"/api/login\", k -> new LongAdder()).increment();",
+      "spokenScript": "Unlike Collections.synchronizedMap which locks the entire map on every call, Java 8 ConcurrentHashMap allows lock-free volatile reads and limits write locks strictly to the target bucket head node using CAS plus synchronized. That allows high multi-core throughput without blocking readers. Remember two crucial rules: null keys or values throw NullPointerException immediately, and compound check-then-act logic must use atomic methods like computeIfAbsent.",
+      "crossQuestions": [
+        {
+          "q": "Why does ConcurrentHashMap ban null keys and null values?",
+          "a": "In concurrent code, `get(k)` returning null becomes ambiguous between \"key missing\" and \"mapped to null\", because `containsKey` could change right before `get`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does `size()` return an exact count during concurrent writes?",
+          "a": "It uses striped counters (`baseCount` + `CounterCell[]`) like LongAdder to return a strongly approximate count without stopping writers.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can calling `computeIfAbsent` recursively mutate the SAME ConcurrentHashMap?",
+          "a": "No—doing so on keys hashing to the same bucket causes a recursive update exception or deadlock in Java!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-iterators-failfast",
+      "orderIndex": 16,
+      "title": "Fail-Fast vs Fail-Safe Iterators (ConcurrentModificationException)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Standard `java.util` collections maintain an internal `modCount` mutation counter. When an iterator opens, it saves `expectedModCount = modCount`; if anything modifies the collection directly (`list.remove(x)`) during an enhanced `for` loop, the next step throws `ConcurrentModificationException` (**Fail-Fast**). Iterating using `iterator.remove()` or `list.removeIf(...)` updates `expectedModCount` cleanly. Collections in `java.util.concurrent` (`ConcurrentHashMap`, `CopyOnWriteArrayList`) are **Fail-Safe** (weakly consistent snapshots). Production pitfall: Fail-Fast is best-effort without synchronization guarantees—never use it for thread safety!",
+      "codeSnippet": "List<String> names = new ArrayList<>(List.of(\"Alice\", \"Bob\", \"Admin\"));\n// Safe removal during iteration (never call names.remove() inside for-each!):\nnames.removeIf(n -> n.equals(\"Admin\"));",
+      "spokenScript": "Fail-Fast iterators in ArrayList or HashMap track an internal modCount counter and throw ConcurrentModificationException immediately if the collection changes structurally outside the iterator, catching bugs early. Fail-Safe iterators in ConcurrentHashMap or CopyOnWriteArrayList iterate over weakly consistent views or snapshots without throwing. When filtering a list inline, I use removeIf or Iterator.remove rather than calling list.remove inside a for-each loop.",
+      "crossQuestions": [
+        {
+          "q": "Why does `list.removeIf()` outperform manual `iterator.remove()` inside a loop?",
+          "a": "ArrayList.removeIf compacts surviving elements in a single O(N) pass using a BitSet instead of shifting the tail array on every single match.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does a Fail-Safe iterator show new items added after iteration starts?",
+          "a": "CopyOnWriteArrayList snapshots never see newer mutations; ConcurrentHashMap weakly consistent iterators may or may not reflect concurrent writes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why can `for (int i=0; i<list.size(); i++)` with `list.remove(i)` skip elements silently?",
+          "a": "Removing index `i` shifts index `i+1` down into `i`, so incrementing `i` skips checking the shifted element.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-generics-erasure",
+      "orderIndex": 17,
+      "title": "Generics, Wildcards (PECS Rule) & Type Erasure",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Generics catch type bugs at compile time (`List<String>`) instead of failing with `ClassCastException` at runtime. Due to backward compatibility, Java performs **Type Erasure**: javac erases `<T>` into `Object` (or its upper bound) inside bytecode and injects casts automatically—so you cannot do `new T()` or `list instanceof List<String>`. Use **PECS** for APIs: **Producer Extends (`List<? extends Number>`)** when reading items; **Consumer Super (`List<? super Integer>`)** when adding items. Production pitfall: mixing raw unparameterized `List` with `List<Integer>` causes heap pollution!",
+      "codeSnippet": "// PECS: Producer Extends (read), Consumer Super (write)\npublic static void copyInts(List<? extends Integer> src, List<? super Integer> dest) {\n    for (Integer n : src) dest.add(n); // Reads from src, adds safely to dest!\n}",
+      "spokenScript": "Java Generics give us compile-time type safety without runtime overhead via Type Erasure, where the compiler verifies types, erases type parameters to Object or upper bounds, and emits safe casts in bytecode. For flexible library APIs, I follow Joshua Bloch's PECS rule: Producer Extends when a collection only supplies items to read, and Consumer Super when I need to write items into it—remembering Java generics are invariant, so List<Integer> is not a subtype of List<Number>.",
+      "crossQuestions": [
+        {
+          "q": "Why is `List<Integer>` NOT a subtype of `List<Object>` even though `Integer` extends `Object`?",
+          "a": "If it were, you could put a `\"hello\"` String into a `List<Object>` reference pointing to `List<Integer>`, corrupting Heap type safety (unlike Java arrays, which throw ArrayStoreException at runtime).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can you overload two methods `void save(List<String> a)` and `void save(List<Integer> b)`?",
+          "a": "No! After Type Erasure both erase to identical raw signature `save(List)`, causing a compile error.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Jackson deserialize `List<UserDto>` if Generics erase at runtime?",
+          "a": "Using `TypeReference<List<UserDto>>`, which creates an anonymous subclass whose superclass generic metadata stays preserved in class bytecode.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "java-serialization-transient",
+      "orderIndex": 18,
+      "title": "Serialization, serialVersionUID & transient Fields",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Implementing `Serializable` lets the JVM convert an object graph into a byte stream (`ObjectOutputStream`) for disk caching or network transfer. Always declare an explicit `private static final long serialVersionUID = 1L`: if omitted, adding one field changes the auto-computed hash and breaks deserializing older bytes with `InvalidClassException`. Mark passwords, API tokens, or non-serializable logger/socket fields `transient` so Java skips them (and remember `static` fields belong to the class, not object state!). Production pitfall: Java native deserialization can execute arbitrary gadget chains from untrusted bytes (RCE risk)—prefer JSON (`Jackson`) or Protobuf over `ObjectInputStream` for APIs.",
+      "codeSnippet": "public class SessionCache implements Serializable {\n    private static final long serialVersionUID = 1L;\n    private String userId;\n    private transient String secretToken; // Skipped during serialization -> null on read\n}",
+      "spokenScript": "Serialization turns a Java object graph into bytes via Serializable. Whenever we persist serialized objects—like in Redis or session stores—we declare an explicit serialVersionUID so adding harmless fields later does not break backward deserialization with InvalidClassException. Any sensitive tokens or unserializable dependencies are marked transient so they are skipped. In modern REST services, however, we avoid native ObjectInputStream on untrusted input due to deserialization exploits and prefer Jackson JSON or Protobuf.",
+      "crossQuestions": [
+        {
+          "q": "Are `static` fields serialized in Java?",
+          "a": "No, static fields belong to the class rather than individual instance state, so serialization skips them.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What value does a `transient` field receive after deserialization?",
+          "a": "Its type default (`null` for objects, `0` for ints, `false` for booleans), because the constructor does NOT rerun during standard deserialization.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you serialize a parent-less or non-serializable field cleanly without losing it?",
+          "a": "Implement `private void writeObject` / `readObject`, or better yet convert to a clean JSON DTO.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "cj-p1",
+      "title": "Implement an Immutable Value Class Safely (Defensive Copies)",
+      "difficulty": "Medium",
+      "prompt": "Design an immutable `EmployeeRecord` holding `id` (String), `hireDate` (java.util.Date — mutable!), and `roles` (List<String>). Ensure callers cannot mutate internal state after construction.",
+      "hint": "Make class final, fields private final, copy `new Date(hireDate.getTime())` in constructor AND getter, and wrap `List.copyOf(roles)`.",
+      "solution": "public final class EmployeeRecord {\n    private final String id;\n    private final Date hireDate;\n    private final List<String> roles;\n\n    public EmployeeRecord(String id, Date hireDate, List<String> roles) {\n        this.id = id;\n        this.hireDate = new Date(hireDate.getTime()); // Defensive copy in!\n        this.roles = List.copyOf(roles);              // Unmodifiable copy!\n    }\n    public Date getHireDate() { return new Date(hireDate.getTime()); } // Defensive copy out!\n    public List<String> getRoles() { return roles; }\n}"
+    },
+    {
+      "id": "cj-p2",
+      "title": "Thread-Safe Lazy Singleton (Bill Pugh / Enum Pattern)",
+      "difficulty": "Medium",
+      "prompt": "Write a Singleton without synchronized overhead on every `getInstance()` call and safe against reflection or serialization.",
+      "hint": "Enum singletons or the static inner Holder class leverage JVM classloader thread safety automatically.",
+      "solution": "// Cleanest, safest pattern in Java (immune to reflection & serialization):\npublic enum ConfigRegistry {\n    INSTANCE;\n    private final Properties props = new Properties();\n    public String get(String k) { return props.getProperty(k); }\n}"
+    },
+    {
+      "id": "cj-p3",
+      "title": "Build an O(1) LRU Cache with LinkedHashMap",
+      "difficulty": "Medium",
+      "prompt": "Implement `LRUCache<K, V>` with bounded capacity `cap` that evicts the least-recently-used key on `put` and promotes keys on `get`.",
+      "hint": "Extend `LinkedHashMap<>(cap, 0.75f, true)` and override `removeEldestEntry`.",
+      "solution": "public class LRUCache<K, V> extends LinkedHashMap<K, V> {\n    private final int capacity;\n    public LRUCache(int capacity) {\n        super(capacity, 0.75f, true);\n        this.capacity = capacity;\n    }\n    @Override\n    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {\n        return size() > capacity;\n    }\n}"
+    },
+    {
+      "id": "cj-p4",
+      "title": "Fix Broken HashMap Key Mutability Bug",
+      "difficulty": "Easy",
+      "prompt": "Given a mutable `AccountKey(String code)` used in `HashMap<AccountKey, Double>`, `map.get(key)` returns null after `key.setCode(\"USD\")`. Fix it.",
+      "hint": "Make `AccountKey` immutable (record or final fields) and implement `equals` + `hashCode`.",
+      "solution": "public record AccountKey(String code) {} // Immutable + proper equals/hashCode automatically!"
+    },
+    {
+      "id": "cj-p5",
+      "title": "Custom Checked vs Domain Unchecked Exception Handling",
+      "difficulty": "Easy",
+      "prompt": "Write a `PaymentDeclinedException` carrying an HTTP error code and cause chain, then use try-with-resources to close a simulated `GatewaySession`.",
+      "hint": "Extend `RuntimeException`, implement `AutoCloseable` on `GatewaySession`.",
+      "solution": "class PaymentDeclinedException extends RuntimeException {\n    private final String code;\n    PaymentDeclinedException(String code, String msg, Throwable cause) {\n        super(msg, cause); this.code = code;\n    }\n}\nclass GatewaySession implements AutoCloseable {\n    public void charge() { /* ... */ }\n    @Override public void close() { System.out.println(\"Session closed cleanly\"); }\n}"
+    },
+    {
+      "id": "cj-p6",
+      "title": "Safe Multi-Criteria Sorting Without Integer Overflow",
+      "difficulty": "Easy",
+      "prompt": "Sort `List<Task(int priority, String title)>` by highest priority first, then alphabetical title (nulls last).",
+      "hint": "Use `Comparator.comparingInt(Task::priority).reversed().thenComparing(Task::title, Comparator.nullsLast(String::compareTo))`.",
+      "solution": "tasks.sort(\n    Comparator.comparingInt(Task::priority).reversed()\n              .thenComparing(Task::title, Comparator.nullsLast(String::compareToIgnoreCase))\n);"
+    },
+    {
+      "id": "cj-p7",
+      "title": "Remove Matching Items While Iterating Without ConcurrentModificationException",
+      "difficulty": "Easy",
+      "prompt": "Remove all expired sessions (`s.isExpired()`) from `List<Session>` safely in one pass.",
+      "hint": "Use `sessions.removeIf(Session::isExpired)` or `Iterator.remove()`.",
+      "solution": "sessions.removeIf(Session::isExpired);"
+    },
+    {
+      "id": "cj-p8",
+      "title": "Generic Max Finder Using Bounded Type Parameters",
+      "difficulty": "Medium",
+      "prompt": "Write a generic static method `maxOf(List<T> items)` returning `Optional<T>` for any Comparable type `T`.",
+      "hint": "Declare `<T extends Comparable<? super T>> Optional<T> maxOf(List<T> items)`.",
+      "solution": "public static <T extends Comparable<? super T>> Optional<T> maxOf(List<T> items) {\n    if (items == null || items.isEmpty()) return Optional.empty();\n    T best = items.get(0);\n    for (int i = 1; i < items.size(); i++) {\n        if (items.get(i).compareTo(best) > 0) best = items.get(i);\n    }\n    return Optional.of(best);\n}"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "cj-q1",
+      "question": "Which statement accurately describes `String` vs `StringBuilder` vs `StringBuffer`?",
+      "options": [
+        "String is mutable; StringBuilder is thread-safe",
+        "String is immutable; StringBuilder is mutable & faster; StringBuffer is synchronized",
+        "StringBuffer is faster than StringBuilder in single-threaded loops",
+        "StringBuilder overrides equals() to compare contents cleanly"
+      ],
+      "correctAnswer": "String is immutable; StringBuilder is mutable & faster; StringBuffer is synchronized",
+      "explanation": "StringBuilder avoids synchronization locks for single-threaded speed; StringBuffer synchronizes methods."
+    },
+    {
+      "id": "cj-q2",
+      "question": "In Java 8+, when does a single HashMap bucket convert from a LinkedList to a Red-Black Tree?",
+      "options": [
+        "When load factor hits 0.5",
+        "When bucket size reaches 8 AND total HashMap capacity is at least 64",
+        "Whenever any key returns a negative hashCode",
+        "Only when ConcurrentHashMap is used"
+      ],
+      "correctAnswer": "When bucket size reaches 8 AND total HashMap capacity is at least 64",
+      "explanation": "TREEIFY_THRESHOLD = 8 and MIN_TREEIFY_CAPACITY = 64; otherwise HashMap prefers resizing first."
+    },
+    {
+      "id": "cj-q3",
+      "question": "If `a.equals(b)` is `true`, what MUST be true about `a.hashCode()` and `b.hashCode()`?",
+      "options": [
+        "They must be strictly different",
+        "They must be equal integers",
+        "a.hashCode() must be positive",
+        "No relation is required unless using TreeMap"
+      ],
+      "correctAnswer": "They must be equal integers",
+      "explanation": "Equal objects must share identical hashCode so hash-based collections locate the right bucket."
+    },
+    {
+      "id": "cj-q4",
+      "question": "What is the main difference between `ClassNotFoundException` and `NoClassDefFoundError`?",
+      "options": [
+        "ClassNotFoundException is unchecked; NoClassDefFoundError is checked",
+        "ClassNotFoundException happens on explicit dynamic loads (e.g. Class.forName); NoClassDefFoundError happens when a compile-time class vanishes at runtime",
+        "Both are synonyms in Java 17",
+        "NoClassDefFoundError only occurs inside try-with-resources"
+      ],
+      "correctAnswer": "ClassNotFoundException happens on explicit dynamic loads (e.g. Class.forName); NoClassDefFoundError happens when a compile-time class vanishes at runtime",
+      "explanation": "NoClassDefFoundError is a JVM linkage Error when a class present at compile time cannot be loaded or initialized at runtime."
+    },
+    {
+      "id": "cj-q5",
+      "question": "Why does `ArrayList` generally outperform `LinkedList` even in random workflows?",
+      "options": [
+        "ArrayList uses Red-Black trees",
+        "Contiguous array memory gives O(1) indexing and CPU cache locality with zero Node pointer overhead",
+        "LinkedList locks every element",
+        "ArrayList avoids garbage collection"
+      ],
+      "correctAnswer": "Contiguous array memory gives O(1) indexing and CPU cache locality with zero Node pointer overhead",
+      "explanation": "Contiguous Object[] arrays fit cleanly in CPU cache lines whereas LinkedList scatters Node pointers across heap."
+    },
+    {
+      "id": "cj-q6",
+      "question": "What does declaring `final List<String> list = new ArrayList<>();` enforce?",
+      "options": [
+        "Elements cannot be added or removed from list",
+        "The variable `list` cannot be reassigned to a different List instance, though contents can still mutate",
+        "The list automatically becomes thread-safe",
+        "Garbage collection skips list"
+      ],
+      "correctAnswer": "The variable `list` cannot be reassigned to a different List instance, though contents can still mutate",
+      "explanation": "`final` freezes the reference pointer; use `List.of()` for true immutability."
+    },
+    {
+      "id": "cj-q7",
+      "question": "Why does Java Parent Delegation prevent you from writing your own malicious `java.lang.String`?",
+      "options": [
+        "javac deletes classes named String",
+        "Child Application ClassLoader delegates up to Bootstrap ClassLoader first, which loads the real JDK String",
+        "String is a primitive type",
+        "JIT blocks class loading"
+      ],
+      "correctAnswer": "Child Application ClassLoader delegates up to Bootstrap ClassLoader first, which loads the real JDK String",
+      "explanation": "Parent delegation ensures core JDK classes are always loaded by the trusted Bootstrap ClassLoader."
+    },
+    {
+      "id": "cj-q8",
+      "question": "Which statement about `HashSet` internals is TRUE?",
+      "options": [
+        "It uses a sorted array internally",
+        "It wraps a HashMap storing set elements as keys mapped to a dummy Object",
+        "It allows duplicate elements if hashCode collides",
+        "It guarantees insertion order"
+      ],
+      "correctAnswer": "It wraps a HashMap storing set elements as keys mapped to a dummy Object",
+      "explanation": "HashSet uses HashMap<E, Object> with a single static `PRESENT` Object value."
+    },
+    {
+      "id": "cj-q9",
+      "question": "According to the Generics PECS rule, which signature safely reads items from a list of subtypes of `Number`?",
+      "options": [
+        "List<Object>",
+        "List<? extends Number>",
+        "List<? super Number>",
+        "List<Number>"
+      ],
+      "correctAnswer": "List<? extends Number>",
+      "explanation": "Producer Extends (`? extends Number`) accepts `List<Integer>`, `List<Double>`, etc. for safe reading."
+    },
+    {
+      "id": "cj-q10",
+      "question": "What happens if a method returns inside `try` AND also returns inside `finally`?",
+      "options": [
+        "Compile error",
+        "The `finally` return value overrides `try` and silently hides any exception thrown in `try`",
+        "Both values return as a tuple",
+        "`finally` is skipped after `return`"
+      ],
+      "correctAnswer": "The `finally` return value overrides `try` and silently hides any exception thrown in `try`",
+      "explanation": "Never place `return` inside a `finally` block because it overrides returns and swallows exceptions."
+    },
+    {
+      "id": "cj-q11",
+      "question": "What happens to a `transient` field after default Java deserialization?",
+      "options": [
+        "It throws TransientException",
+        "It retains its exact pre-serialization value",
+        "It initializes to its type default (`null`, `0`, `false`)",
+        "It converts to static"
+      ],
+      "correctAnswer": "It initializes to its type default (`null`, `0`, `false`)",
+      "explanation": "Transient fields are skipped during serialization so they restore as type defaults."
+    },
+    {
+      "id": "cj-q12",
+      "question": "Why does `TreeSet` throw `NullPointerException` when inserting `null`?",
+      "options": [
+        "HashSet throws it too",
+        "TreeSet must invoke `compareTo` / `Comparator` to place nodes in the Red-Black Tree",
+        "null is a reserved keyword",
+        "TreeSet only holds integers"
+      ],
+      "correctAnswer": "TreeSet must invoke `compareTo` / `Comparator` to place nodes in the Red-Black Tree",
+      "explanation": "Sorting comparisons cannot compare `null` cleanly unless a custom null-safe Comparator is supplied."
+    }
+  ]
+}

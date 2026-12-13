@@ -1,0 +1,580 @@
+{
+  "id": "mongodb-design",
+  "slug": "mongodb-design",
+  "name": "MongoDB & Document Schema Design",
+  "paths": [
+    "mern"
+  ],
+  "orderIndex": 4,
+  "description": "BSON model, Embedding vs Referencing (16MB limit), ESR Compound Indexes, Covered & TTL Indexes, Aggregation Pipeline, ACID Transactions, Replica Sets, Sharding, Mongoose .lean() & Query Tuning.",
+  "topics": [
+    {
+      "id": "mongo-bson-document",
+      "orderIndex": 1,
+      "title": "BSON vs JSON, ObjectId Internals & 16MB Document Cap",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "MongoDB stores records as binary **BSON (Binary JSON)** supporting native `Date`, `ObjectId` (12 bytes: 4B timestamp + 5B random machine/process + 3B incrementing counter—so `_id` already embeds creation timestamp and sorts roughly chronologically!), `Decimal128` (exact currency, NEVER IEEE float!), and raw binary blobs, capped strictly at **16MB per document**. Production pitfall: storing prices in JavaScript `Number` (`Double`) causes `0.1 + 0.2 = 0.30000000000000004` rounding errors, OR nesting logs inside one user document crashes at 16MB!",
+      "codeSnippet": "const id = new ObjectId();\nid.getTimestamp(); // Built-in creation Date directly from 12-byte ObjectId!\n// Prices: store integer cents (Number) OR Decimal128 — NEVER raw floating-point dollars!",
+      "spokenScript": "MongoDB stores data in Binary JSON called BSON, adding rich native types beyond plain JSON like Date, Decimal128 for accurate currency, and 12-byte ObjectIds that naturally encode creation timestamps and sort roughly chronologically. Because every single document is hard-capped at 16MB in BSON, schema modeling centers around keeping per-document growth cleanly bounded.",
+      "crossQuestions": [
+        {
+          "q": "Why does MongoDB impose a strict 16MB single-document size cap?",
+          "a": "Prevents a single oversized document from hogging excessive RAM or saturating network/disk bandwidth during single document reads/writes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can you extract exact creation time from `_id` without a `createdAt` field?",
+          "a": "Yes, `ObjectId.getTimestamp()` reads the first 4 Unix-epoch seconds bytes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you store files larger than 16MB in MongoDB ecosystem (or better alternative)?",
+          "a": "GridFS splits blobs into 255KB chunks—though in real cloud production, S3/Cloudinary object storage + storing only the URL string in MongoDB is far faster and cheaper!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-embed-vs-ref",
+      "orderIndex": 2,
+      "title": "Schema Design: Embedding vs Referencing (And Subset Pattern)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Golden MongoDB rule: **\"Data accessed together should be stored together.\"** **Embed** subdocuments for bounded **1-to-Few** relations read/updated as one unit (shipping addresses, order line items -> single atomic document write, 1 disk read!). **Reference (`ObjectId`)** for **1-to-Many / Many-to-Many** where arrays grow unboundedly (thousands of comments, reviews, logs -> bloating RAM & hitting 16MB!) or need independent pagination. Use the **Subset Pattern** (embed latest 5 reviews inside `Product` doc while storing all 50,000 reviews in `reviews` collection!). Production pitfall: continuously `$push`-ing events into an unbounded array inside a `User` document slows every write exponentially as Mongo reallocates document padding!",
+      "codeSnippet": "// Subset Pattern: fast product card renders top 5 reviews in 1 read without bloating doc!\n{ _id: prodId, name: \"Java Book\", ratingAvg: 4.8, recentReviews: [ /* capped 5 */ ] }\n// Full history in separate indexed collection: { productId, userId, rating, comment }",
+      "spokenScript": "In MongoDB, I decide between embedding and referencing based on cardinality and access patterns. Bounded one-to-few data that loads together like order items or profile preferences belongs embedded inside one document for single-query reads and document-level atomicity. Unbounded one-to-many data like post comments or audit logs must live in referenced collections—often paired with the Subset Pattern caching just the latest 5 items inline.",
+      "crossQuestions": [
+        {
+          "q": "What happens operationally when an embedded array grows endlessly via `$push`?",
+          "a": "Documents repeatedly exceed preallocated disk space triggering costly document moves/index updates until crashing at the 16MB BSON limit.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle a product price update when old `orders` embedded `items`?",
+          "a": "That's a feature! Historical orders WANT immutable snapshots (`unitPrice: 499`) so later catalog price changes don't alter past receipts.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When to use Extended Reference Pattern?",
+          "a": "Embed just 1–2 immutable display fields (`authorName` alongside `authorId`) inside posts so feeds avoid `$lookup` joins cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-esr-indexes",
+      "orderIndex": 3,
+      "title": "Single-Field, Multikey & Compound Indexes (ESR Rule)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "MongoDB uses B-Tree indexes (`WiredTiger` engine). Creating an index on an array field builds a **Multikey Index** indexing each element separately. For **Compound Indexes** `{ a: 1, b: -1, c: 1 }`, order keys strictly by the **ESR Rule**: **(E) Equality** filters first -> **(S) Sort** fields next -> **(R) Range** filters (`$gte`, `$lt`, `$in`) LAST! Putting a Range field BEFORE Sort forces MongoDB to run an expensive in-memory blocking sort (`SORT_KEY_GENERATOR` capped at 100MB RAM!). Production pitfall: indexing TWO large arrays in the SAME compound index is forbidden (`cannot index parallel arrays` — combinatorial explosion)!",
+      "codeSnippet": "// Query: db.books.find({ category: 'DSA', price: { $lte: 500 } }).sort({ createdAt: -1 })\n// ESR Order: Equality (category) -> Sort (createdAt) -> Range (price)\ndb.books.createIndex({ category: 1, createdAt: -1, price: 1 });",
+      "spokenScript": "When designing MongoDB compound indexes, ordering keys strictly by the Equality-Sort-Range rule makes the difference between sub-millisecond reads and slow blocking memory sorts. Exact Equality matches narrow the index prefix first, Sort keys walk the B-Tree already sorted, and Range predicates like price less-than come last—remembering also that compound indexes cannot combine two array fields in parallel.",
+      "crossQuestions": [
+        {
+          "q": "Does `{ a: 1, b: -1 }` satisfy `.sort({ a: -1, b: 1 })` (exact inverse direction)?",
+          "a": "YES! B-Tree indexes traverse cleanly forward OR backward; however `{ a: 1, b: 1 }` CANNOT serve `.sort({ a: 1, b: -1 })`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does MongoDB reject creating `{ tags: 1, authors: 1 }` when BOTH are arrays?",
+          "a": "Cartesian product of `M * N` index entries per single document update explodes index size and write latency.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a **Partial Index** (`partialFilterExpression`) in MongoDB?",
+          "a": "Indexes ONLY matching subset rows (`{ email: 1 }, { partialFilterExpression: { status: \"ACTIVE\" } }`), cutting RAM footprint dramatically.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-covered-ttl-indexes",
+      "orderIndex": 4,
+      "title": "Covered Queries, TTL Auto-Expiring & Unique Indexes",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "A **Covered Query** satisfies BOTH filter AND projection (`_id: 0`!) strictly from the index keys in RAM (`totalDocsExamined === 0` in `.explain()`!)—never touching main collection disk blocks! **TTL Indexes** (`{ expiresAt: 1 }, { expireAfterSeconds: 0 }`) tell MongoDB's background thread (runs ~once per 60s) to automatically purge expired sessions, OTPs, or reset tokens cleanly! Production pitfall: omitting `_id: 0` in `.select({ email: 1, _id: 0 })` disables Covered Queries unless `_id` itself is inside the index!",
+      "codeSnippet": "// TTL Index auto-deletes OTP tokens cleanly when expiresAt passes!\ndb.otps.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });\n// Covered Query: totalDocsExamined === 0!\ndb.users.find({ email: 'a@b.com' }, { _id: 0, email: 1, role: 1 });",
+      "spokenScript": "Covered Queries deliver extreme read performance by returning projected fields directly from RAM B-Tree keys without ever reading full documents off disk—provided you include all selected fields in the index and project out _id explicitly. Meanwhile, TTL indexes let MongoDB automatically sweep expired sessions, OTP tokens, or temporary logs cleanly in the background without writing custom cleanup cron jobs.",
+      "crossQuestions": [
+        {
+          "q": "Can a **Compound Index** be a TTL index?",
+          "a": "No! TTL indexes MUST be single-field Date indexes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How exact is TTL deletion timing in MongoDB?",
+          "a": "Best-effort within ~60 seconds (background monitor runs every minute)—never rely on sub-second expiry without checking `expiresAt > now` in your query too!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if you create a `UNIQUE` index on an optional `phone` field where 100 users omit `phone`?",
+          "a": "Missing `phone` treats as `null` colliding at user #2 (`E11000 duplicate key`)! Add `sparse: true` or `partialFilterExpression: { phone: { $type: \"string\" } }`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-aggregation-pipeline",
+      "orderIndex": 5,
+      "title": "Aggregation Pipeline ($match, $group, $lookup, $unwind & Optimization)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Aggregation processes documents sequentially across stages: **`$match`** (place FIRST to exploit B-Tree indexes and shrink dataset!), **`$project`** / `$addFields`, **`$unwind`** (flattens an array field into 1 doc per element), **`$group`** (compute `_id`, `$sum`, `$avg`, `$push`), **`$sort`**, **`$limit`**, **`$lookup`** (left outer join—watch N+1 speed if unindexed on foreign field!). Production pitfall: placing `$match` AFTER `$group` or `$lookup` scans & joins the entire 10M-row collection first, hitting MongoDB's 100MB stage memory limit (`allowDiskUse` needed otherwise)!",
+      "codeSnippet": "db.attempts.aggregate([\n  { $match: { userId: uid } },            // Always filter FIRST using index!\n  { $group: { _id: '$skillSlug', avgAcc: { $avg: '$accuracy' }, runs: { $sum: 1 } } },\n  { $sort: { avgAcc: 1 } }                // Weakest skills first!\n]);",
+      "spokenScript": "The MongoDB Aggregation Pipeline computes analytics cleanly inside the database engine rather than streaming collections into Node memory. The golden optimization rule is putting $match and $sort as early as possible so B-Tree indexes filter and order minimal subsets before expensive stages like $unwind, $group, or $lookup ever execute.",
+      "crossQuestions": [
+        {
+          "q": "Why put `$match` BEFORE `$unwind` or `$lookup`?",
+          "a": "`unwind` multiplies row counts and `lookup` hits another collection per row; filtering early shrinks pipeline volume by orders of magnitude.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `$facet` and `$group`?",
+          "a": "`$facet` runs multiple independent sub-pipelines (e.g. `paginatedItems` + `totalCount`) in a SINGLE aggregation query pass for UI pagination!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens when `$sort` exceeds 100MB in aggregation?",
+          "a": "Pipeline errors out unless `{ allowDiskUse: true }` spills temporary sort buffers cleanly—or better, put an ESR index ahead so sort uses index!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-acid-transactions",
+      "orderIndex": 6,
+      "title": "Atomicity vs Multi-Document ACID Transactions in MongoDB",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Single-document updates in MongoDB are **ALWAYS atomic** (if updating 3 nested fields/arrays on 1 doc, either all apply or none!). Since MongoDB 4.0+ (on **Replica Sets**!), multi-document/multi-collection **ACID Transactions** (`session.withTransaction(...)`) allow transferring balances across documents safely! Production pitfall: MongoDB multi-document transactions ONLY work on **Replica Sets** (fail on a standalone single mongod!) and carry noticeable lock/oplog overhead—model embedded aggregates cleanly so 95% of operations stay atomic in 1 document!",
+      "codeSnippet": "const session = await mongoose.startSession();\nawait session.withTransaction(async () => {\n  await Wallet.updateOne({ userId: from, balance: { $gte: amt } }, { $inc: { balance: -amt } }, { session });\n  await Wallet.updateOne({ userId: to }, { $inc: { balance: amt } }, { session });\n});",
+      "spokenScript": "Because MongoDB guarantees strict single-document atomicity out of the box, embedding cohesive data handles most updates in one fast atomic operation without multi-lock transactions. Whenever updates legitimately span multiple documents or collections—like transferring wallet credits—MongoDB 4.0+ supports multi-document ACID transactions over Replica Sets via client sessions, though we keep them concise to avoid WiredTiger cache contention.",
+      "crossQuestions": [
+        {
+          "q": "Why do multi-document transactions fail locally on a default single-node `mongod`?",
+          "a": "MongoDB stores transaction undo/oplog coordination inside the Replica Set oplog (`rs.initiate()` needed even for single-node local dev!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Optimistic Concurrency / Conditional Single-Doc Atomicity in MongoDB?",
+          "a": "Using `findOneAndUpdate({ _id, status: \"AVAILABLE\" }, { $set: { status: \"CLAIMED\" } })` checks condition + updates atomically in 1 lock-free round trip!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Max lifetime limit of a MongoDB transaction by default?",
+          "a": "60 seconds (`transactionLifetimeLimitSeconds`), aborting automatically if exceeded.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-replication-write-concern",
+      "orderIndex": 7,
+      "title": "Replica Sets, Oplog Failover, Write Concern (w: \"majority\") & Read Concern",
+      "priority": "High-Frequency",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "A MongoDB **Replica Set** typically runs 3 members (1 **Primary** accepting all writes + 2 **Secondaries** tailing Primary's **oplog** asynchronously, using Raft-like election in ~10s if Primary dies!). Configure **Write Concern `w: \"majority\", j: true`** so writes confirm ONLY after replicating to a quorum (2/3 nodes) and flushing to journal—preventing **rollbacks** if Primary crashes milliseconds after acknowledging `w: 1`! Production pitfall: choosing `w: 1` for critical payments risks silent data rollback when a dead Primary rejoins as Secondary later!",
+      "codeSnippet": "// Durable write: confirmed by >=2/3 Replica Set members + journal fsync!\nawait Order.create([orderDoc], { writeConcern: { w: 'majority', j: true } });",
+      "spokenScript": "MongoDB achieves high availability via Replica Sets—one Primary handles writes and streams an idempotent oplog to Secondaries, triggering fast automated elections if the Primary drops. For critical transactional data, I specify writeConcern majority so a majority quorum persists writes before returning success, preventing committed data from rolling back during sudden Primary failovers.",
+      "crossQuestions": [
+        {
+          "q": "Why have an **ODD** number of Replica Set voting members (3 or 5)?",
+          "a": "Prevents split-brain ties during network partitions—3 tolerates 1 failure, 5 tolerates 2; 4 gives zero extra fault tolerance over 3!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `readPreference: \"secondaryPreferred\"` risk?",
+          "a": "Scales reads off secondaries yet introduces replication lag (Read-Your-Own-Writes anomaly); use `primary` for user-critical reads.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens to a Read Preference `\"primary\"` during a 10-second election?",
+          "a": "Drivers buffer/retry cleanly (`retryReads`/`retryWrites: true`) until the new Primary wins election.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-sharding",
+      "orderIndex": 8,
+      "title": "Horizontal Sharding, Mongos Router & Picking a Non-Hotspot Shard Key",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "When writes/RAM outgrow a single Replica Set server, **Sharding** partitions data into 64MB/128MB chunks across independent Shard Replica Sets routed through **`mongos`** routers + **Config Servers**. **Shard Key choice makes or breaks the cluster:** Need high cardinality + even write distribution! **Ranged Sharding on monotonically increasing `_id` / `createdAt` sends 100% of new writes onto ONE single last shard (\"Jumbo/Hot Shard\" bottleneck!)**. **Hashed Sharding** (`{ userId: \"hashed\" }`) spreads writes evenly across all shards (trade-off: range scans scatter-gather across every shard!). Production pitfall: queries omitting the Shard Key trigger **Scatter-Gather** hitting EVERY shard simultaneously!",
+      "codeSnippet": "sh.shardCollection(\"graspvox.attempts\", { userId: \"hashed\" }); // Spreads writes evenly, targets 1 shard per user query!",
+      "spokenScript": "MongoDB scales writes horizontally via Sharding: mongos routers use Config Server chunk metadata to direct queries to specific Shard Replica Sets. Choosing a Shard Key requires high cardinality and balanced write distribution—for example, hashed userId spreads inserts evenly while keeping user dashboard queries targeted to a single shard, whereas sharding on monotonically increasing timestamps pins all active writes onto one hot shard.",
+      "crossQuestions": [
+        {
+          "q": "Targeted Query vs Scatter-Gather Query?",
+          "a": "When `find()` includes the Shard Key, `mongos` routes strictly to 1 owning shard; omitting it forces `mongos` to broadcast to ALL shards and merge results.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why are **Jumbo Chunks** bad in MongoDB sharding?",
+          "a": "If a low-cardinality Shard Key (`country: \"IN\"`) puts millions of docs under one key value, MongoDB cannot split the chunk and stops balancing that shard cleanly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is **Zone Sharding** useful for?",
+          "a": "Data residency compliance—pinning EU user chunks onto Frankfurt shards and Indian user chunks onto Mumbai shards.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-mongoose-lean-hooks",
+      "orderIndex": 9,
+      "title": "Mongoose Performance: .lean(), Populate Trap & Schema Validation",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Mongoose wraps raw BSON documents into heavy `MongooseDocument` instances carrying change tracking, getters/setters, virtuals, and `.save()` methods (~3–5x slower RAM/CPU on list reads!). On read-only `GET` APIs, chain **`.lean()`** to return plain lightweight JS objects immediately! Also watch **`.populate()`**: Mongoose `.populate()` does **NOT** run a DB `JOIN`—it runs a **second `SELECT * FROM refs WHERE _id IN (...)` round trip** (or hurts severely inside loops)! Production pitfall: turning `autoIndex: true` on in huge production deployments rebuilds missing indexes on boot blocking live writes!",
+      "codeSnippet": "// 3-5x faster & minimal RAM on GET APIs:\nconst books = await Book.find({ status: 'AVAILABLE' })\n  .select('title price sellerId createdAt')\n  .sort({ createdAt: -1 })\n  .limit(20)\n  .lean();",
+      "spokenScript": "On read endpoints, Mongoose hydrates plain JSON into heavy Document instances with dirty-tracking overhead by default. Appending .lean() returns plain JavaScript objects directly—cutting memory allocation and response latency noticeably. I also keep Mongoose .populate() in check, remembering it executes a second $in query under the hood rather than a database join, and disable autoIndex in production so index builds are managed explicitly.",
+      "crossQuestions": [
+        {
+          "q": "What Mongoose features stop working when `.lean()` is attached?",
+          "a": "Document `.save()`, Mongoose virtual getters, and custom instance methods—use `.lean()` strictly for read-only serialization!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Mongoose `pre(\"save\")` middleware and `findOneAndUpdate`?",
+          "a": "`pre(\"save\")` and schema `required` checks do NOT automatically run on `findOneAndUpdate`/`updateOne` unless `{ runValidators: true }` is passed!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why disable `autoIndex: false` in production Mongoose?",
+          "a": "Building a new index unexpectedly across a multi-million doc live collection slows writes; create/verify indexes purposefully in migration scripts or rolling builds.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-atomic-operators",
+      "orderIndex": 10,
+      "title": "Atomic Update Operators ($inc, $set, $addToSet, $pull & Array Filters)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Never read a MongoDB doc into Node, modify `doc.views += 1` or `doc.tags.push(\"x\")` in JS, and `.save()` (classic lost-update race condition!). Use native atomic field operators directly: **`$inc`** (atomic counters), **`$set` / `$unset`**, **`$addToSet`** (push ONLY if absent — atomic set semantics!), **`$pull`** (remove matching array elements), and **`arrayFilters`** (`$set: { \"items.$[elem].qty\": 3 }`) for surgical nested array edits in 1 round trip! Production pitfall: omitting `$set` in `updateOne({ _id }, { name: \"Arham\" })` accidentally attempts to replace the whole document in raw MongoDB drivers!",
+      "codeSnippet": "await Book.updateOne(\n  { _id: bookId, likes: { $ne: userId } },\n  { $addToSet: { likes: userId }, $inc: { likesCount: 1 } }\n); // Atomic idempotent like count in ONE DB operation!",
+      "spokenScript": "Instead of reading documents into Node, mutating arrays or counters in memory, and calling save—which introduces race conditions—I push changes directly via atomic MongoDB operators like $inc, $set, $addToSet, and $pull inside conditional findOneAndUpdate or updateOne calls. Combining a guard filter like status AVAILABLE with an atomic update guarantees concurrency safety in a single round trip.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `$push` and `$addToSet`?",
+          "a": "`$push` appends unconditionally allowing duplicates; `$addToSet` treats the array like a Set and inserts only if value is absent.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does MongoDB's `upsert: true` + `$setOnInsert` avoid overwriting created fields?",
+          "a": "`$setOnInsert` sets fields (`createdAt`, initial count) ONLY when inserting a brand-new document, skipping them when matching an existing doc!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you return the NEW updated document from `findOneAndUpdate` in Mongoose?",
+          "a": "Pass `{ new: true }` (or `{ returnDocument: \"after\" }` in raw Mongo driver)—by default it returns the OLD pre-update document!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-explain-tuning",
+      "orderIndex": 11,
+      "title": "Query Diagnostics with .explain(\"executionStats\")",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Always inspect slow queries via `db.collection.find(...).explain(\"executionStats\")`. Check 4 exact metrics: (1) **`winningPlan.stage`**: **`IXSCAN`** (index used!) vs **`COLLSCAN`** (full collection scan red flag!); (2) **`totalDocsExamined`** vs **`nReturned`** (ideal ratio ~`1:1`; scanning `100,000` docs to return `10` means missing/wrong index!); (3) **`totalKeysExamined`**; (4) Check there is **NO blocking `SORT` stage** in memory (`ESR` compound index missing sort key!). Production pitfall: setting `MongoDB Slow Query Profiler` threshold too high misses `150ms` scans piling up under load.",
+      "codeSnippet": "db.books.find({ category: 'DSA' }).sort({ price: 1 }).explain('executionStats');\n// Inspect: stage === 'IXSCAN', no 'SORT' stage, nReturned === totalDocsExamined!",
+      "spokenScript": "To diagnose slow MongoDB queries, I run .explain(\"executionStats\") and examine winningPlan plus execution metrics. Healthy queries show IXSCAN instead of COLLSCAN, zero in-memory SORT stage, and a totalDocsExamined-to-nReturned ratio close to 1-to-1—whereas high docs examined per returned row signals an under-selective or poorly ordered compound index.",
+      "crossQuestions": [
+        {
+          "q": "What does `stage: \"FETCH\"` right above `IXSCAN` mean?",
+          "a": "MongoDB located matching keys in the B-Tree index (`IXSCAN`) and then fetched full documents from collection storage (`FETCH`)—only Covered Queries show `\"PROJECTION_COVERED\"` with zero `FETCH`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What ratio signals a healthy selective index in `executionStats`?",
+          "a": "`totalDocsExamined` close to `nReturned` (ideally equal); scanning 50,000 to return 5 indicates missing equality filter in the index.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens when MongoDB sees 2 possible indexes for a query?",
+          "a": "The Query Planner races candidate plans briefly on real sub-trees, picks the lowest work-unit winner, and caches that winning plan in the Plan Cache!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "mongo-change-streams",
+      "orderIndex": 12,
+      "title": "Change Streams & Event-Driven Reactive Sync in MongoDB",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "**Change Streams (`collection.watch()`)** let Node microservices subscribe to real-time `insert`/`update`/`delete` streams directly from MongoDB Replica Set **oplog** (zero polling!). Powers instant Elasticsearch index sync, live Redis cache invalidation, or real-time WebSocket UI updates—resumable across disconnects via **`resumeToken`**! Production pitfall: failing to persist the latest `change._id` (`resumeToken`) means a crashed listener misses inserts while offline, AND Change Streams require a Replica Set (never standalone `mongod`)!",
+      "codeSnippet": "const stream = Book.watch([{ $match: { operationType: { $in: ['insert', 'update'] } } }]);\nstream.on('change', async (ev) => {\n  await redis.del(`book:${ev.documentKey._id}`);\n  await saveResumeToken(ev._id); // Resume cleanly on worker restart!\n});",
+      "spokenScript": "Instead of polling MongoDB periodically or risking dual-write inconsistencies when syncing caches or search indexes, Change Streams tail the Replica Set oplog reactively in real time. A lightweight listener reacts to document inserts or updates to invalidate Redis keys or re-index search engines, storing resumeTokens so crashed listeners pick up right where they left off without missing events.",
+      "crossQuestions": [
+        {
+          "q": "How do you retrieve the FULL updated document inside an `\"update\"` Change Stream event (instead of only `updateDescription` delta)?",
+          "a": "Pass `{ fullDocument: \"updateLookup\" }` into `.watch()`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if your worker restarts offline longer than the Replica Set oplog retention window?",
+          "a": "The old `resumeToken` expires from the oplog, requiring a one-time fallback full collection resync.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Change Streams vs Application-level Mongoose `post(\"save\")` hooks?",
+          "a": "Change Streams catch EVERY change—including bulk `updateMany`, Atlas UI edits, and other microservices—without coupling writes to network calls.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "mgp-1",
+      "title": "Design Optimal ESR Compound Index for Marketplace Search",
+      "difficulty": "Medium",
+      "prompt": "Optimize: `Book.find({ city: \"Kolkata\", condition: \"LIKE_NEW\", price: { $lte: 400 } }).sort({ createdAt: -1 }).limit(20).lean()`",
+      "hint": "Equality (`city`, `condition`) -> Sort (`createdAt: -1`) -> Range (`price: 1`).",
+      "solution": "BookSchema.index({ city: 1, condition: 1, createdAt: -1, price: 1 });"
+    },
+    {
+      "id": "mgp-2",
+      "title": "Fix Concurrency Double-Claim Bug Using findOneAndUpdate",
+      "difficulty": "Medium",
+      "prompt": "Prevent two buyers from buying the last copy of a used book concurrently without multi-document transactions.",
+      "hint": "Match `{ _id: bookId, status: \"AVAILABLE\" }` atomically inside `findOneAndUpdate(..., { new: true })` and check null.",
+      "solution": "const updated = await Book.findOneAndUpdate(\n  { _id: bookId, status: 'AVAILABLE' },\n  { $set: { status: 'RESERVED', buyerId: req.user.id, reservedAt: new Date() } },\n  { new: true }\n);\nif (!updated) return res.status(409).json({ error: 'Listing already claimed!' });"
+    },
+    {
+      "id": "mgp-3",
+      "title": "Build Aggregation Pipeline With $facet (Data + Total Count in 1 Query)",
+      "difficulty": "Hard",
+      "prompt": "Return paginated `books` (page 2, size 10) AND `totalCount` in ONE MongoDB aggregation round trip.",
+      "hint": "Filter first via `$match`, then `$facet: { items: [{ $skip: 10 }, { $limit: 10 }], total: [{ $count: \"count\" }] }`.",
+      "solution": "const [res] = await Book.aggregate([\n  { $match: { status: 'AVAILABLE' } },\n  { $sort: { createdAt: -1 } },\n  { $facet: {\n    items: [{ $skip: 10 }, { $limit: 10 }],\n    meta: [{ $count: 'total' }]\n  } }\n]);"
+    },
+    {
+      "id": "mgp-4",
+      "title": "Auto-Expire OTP Verification Docs With TTL Index",
+      "difficulty": "Easy",
+      "prompt": "Create a Mongoose schema for `OtpCode` that automatically purges 5 minutes after creation without cron jobs.",
+      "hint": "Set `{ expiresAt: { type: Date, required: true, index: { expires: 0 } } }` or `createdAt: { expires: 300 }`.",
+      "solution": "const OtpSchema = new mongoose.Schema({\n  email: { type: String, required: true },\n  codeHash: { type: String, required: true },\n  expiresAt: { type: Date, required: true, expires: 0 } // Auto-purged by MongoDB TTL!\n});"
+    },
+    {
+      "id": "mgp-5",
+      "title": "Convert Slow Multi-Query Read Into Covered Query",
+      "difficulty": "Medium",
+      "prompt": "Return `email` and `role` by `email` with `totalDocsExamined === 0`.",
+      "hint": "Create `{ email: 1, role: 1 }` compound index and explicitly project `{ _id: 0, email: 1, role: 1 }`.",
+      "solution": "db.users.createIndex({ email: 1, role: 1 });\ndb.users.find({ email: 'arham@graspvox.dev' }, { _id: 0, email: 1, role: 1 });"
+    },
+    {
+      "id": "mgp-6",
+      "title": "Prevent Schema Bloating With Subset Pattern",
+      "difficulty": "Medium",
+      "prompt": "Refactor a `Course` document whose embedded `reviews` array keeps growing past 10MB.",
+      "hint": "Move full reviews into indexed `reviews` collection and keep only `recentReviews` (capped top 5 via `$slice: 5`) inside `Course`.",
+      "solution": "// Insert into reviews collection + keep bounded preview inside Course:\nawait Review.create({ courseId, userId, rating, text });\nawait Course.updateOne({ _id: courseId }, {\n  $push: { recentReviews: { $each: [{ userId, rating, text }], $position: 0, $slice: 5 } },\n  $inc: { reviewCount: 1 }\n});"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "mgq-1",
+      "question": "What is the maximum size of a single MongoDB BSON document?",
+      "options": [
+        "1 MB",
+        "16 MB",
+        "128 MB",
+        "Unlimited"
+      ],
+      "correctAnswer": "16 MB",
+      "explanation": "Always model unbounded arrays as referenced collections rather than embedding forever inside 1 doc."
+    },
+    {
+      "id": "mgq-2",
+      "question": "Using the ESR rule, what order should keys follow in a compound index for `.find({ a: 1, b: { $gt: 5 } }).sort({ c: -1 })`?",
+      "options": [
+        "{ b: 1, c: -1, a: 1 }",
+        "{ a: 1, c: -1, b: 1 } (Equality -> Sort -> Range)",
+        "{ c: -1, b: 1, a: 1 }",
+        "{ a: 1, b: 1, c: -1 }"
+      ],
+      "correctAnswer": "{ a: 1, c: -1, b: 1 } (Equality -> Sort -> Range)",
+      "explanation": "Equality (`a`) narrows exact keys, Sort (`c`) avoids in-memory sort, Range (`b`) goes last."
+    },
+    {
+      "id": "mgq-3",
+      "question": "Why must `{ _id: 0 }` be explicitly excluded in projection for a query to become a true **Covered Query**?",
+      "options": [
+        "MongoDB forbids returning `_id` in queries",
+        "Unless `_id` itself is part of the compound index, fetching `_id` forces MongoDB to read full documents off disk (`FETCH`)",
+        "Covered Queries disallow strings",
+        "`_id` slows BSON compression"
+      ],
+      "correctAnswer": "Unless `_id` itself is part of the compound index, fetching `_id` forces MongoDB to read full documents off disk (`FETCH`)",
+      "explanation": "Every projected field MUST exist inside the index to achieve `totalDocsExamined === 0`."
+    },
+    {
+      "id": "mgq-4",
+      "question": "What does Mongoose `.lean()` do on `.find()` queries?",
+      "options": [
+        "Deletes unused fields from MongoDB",
+        "Returns lightweight plain JS objects skipping MongooseDocument hydration/dirty-tracking overhead (~3–5x faster reads)",
+        "Enables ACID transactions",
+        "Auto-creates compound indexes"
+      ],
+      "correctAnswer": "Returns lightweight plain JS objects skipping MongooseDocument hydration/dirty-tracking overhead (~3–5x faster reads)",
+      "explanation": "Use `.lean()` on all read-only GET endpoints where `.save()` isn't called afterward."
+    },
+    {
+      "id": "mgq-5",
+      "question": "Where should `$match` sit inside an Aggregation Pipeline for best performance?",
+      "options": [
+        "At the very end after `$group` and `$lookup`",
+        "As early as possible (ideally stage 1) so it uses B-Tree indexes and shrinks document volume early",
+        "Only inside `$facet`",
+        "Stage order does not affect aggregation speed"
+      ],
+      "correctAnswer": "As early as possible (ideally stage 1) so it uses B-Tree indexes and shrinks document volume early",
+      "explanation": "Early `$match` utilizes indexes and avoids passing irrelevant docs through `$unwind`/`$group`."
+    },
+    {
+      "id": "mgq-6",
+      "question": "What happens if you shard a high-write collection using monotonically increasing `createdAt` or `_id` (Ranged Sharding)?",
+      "options": [
+        "Writes spread evenly across all shards",
+        "Every new insert routes to ONE single max-range chunk/shard creating a severe write hotspot bottleneck",
+        "MongoDB blocks reads",
+        "TTL indexes stop working"
+      ],
+      "correctAnswer": "Every new insert routes to ONE single max-range chunk/shard creating a severe write hotspot bottleneck",
+      "explanation": "Use a hashed key (`{ userId: \"hashed\" }`) or composite shard key for uniform write distribution."
+    },
+    {
+      "id": "mgq-7",
+      "question": "Why does a MongoDB Replica Set prefer an ODD number of voting members (e.g. 3 or 5) instead of 4?",
+      "options": [
+        "Even numbers corrupt BSON",
+        "Both 3 and 4 tolerate at most 1 node failure to reach majority quorum (3/4 vs 2/3), so 4 adds cost without extra fault tolerance",
+        "Raft forbids even counts",
+        "Sharding fails on 4 nodes"
+      ],
+      "correctAnswer": "Both 3 and 4 tolerate at most 1 node failure to reach majority quorum (3/4 vs 2/3), so 4 adds cost without extra fault tolerance",
+      "explanation": "Majority of 4 is 3 (1 down max); majority of 3 is 2 (1 down max)."
+    },
+    {
+      "id": "mgq-8",
+      "question": "What does `writeConcern: { w: \"majority\" }` protect against during a Primary crash?",
+      "options": [
+        "SQL syntax mistakes",
+        "Rolling back acknowledged writes if the Primary died before replicating them to Secondaries",
+        "16MB document errors",
+        "Slow client internet"
+      ],
+      "correctAnswer": "Rolling back acknowledged writes if the Primary died before replicating them to Secondaries",
+      "explanation": "Requiring majority acknowledgment guarantees durable survival across failovers."
+    },
+    {
+      "id": "mgq-9",
+      "question": "Does Mongoose `.populate(\"sellerId\")` run a native database JOIN?",
+      "options": [
+        "Yes, a SQL-style inner join inside WiredTiger",
+        "No — Mongoose executes a second separate `$in` query to fetch referenced documents cleanly in JS",
+        "Only when `.lean()` is active",
+        "It converts docs to PostgreSQL"
+      ],
+      "correctAnswer": "No — Mongoose executes a second separate `$in` query to fetch referenced documents cleanly in JS",
+      "explanation": "Remember `.populate()` triggers extra queries—avoid over-populating deep nested trees."
+    },
+    {
+      "id": "mgq-10",
+      "question": "Why does MongoDB disallow creating a single compound index on TWO array fields `{ tags: 1, genres: 1 }`?",
+      "options": [
+        "Arrays cannot be indexed at all",
+        "Cartesian product of M*N entries per document explodes index storage and write cost",
+        "JSON prohibits two arrays",
+        "Only `_id` can index arrays"
+      ],
+      "correctAnswer": "Cartesian product of M*N entries per document explodes index storage and write cost",
+      "explanation": "At most ONE field inside a MongoDB compound index may be an array (Multikey limit)."
+    },
+    {
+      "id": "mgq-11",
+      "question": "Which operator appends an item to an array ONLY if not already present (atomic Set semantics)?",
+      "options": [
+        "$push",
+        "$addToSet",
+        "$setOnInsert",
+        "$unwind"
+      ],
+      "correctAnswer": "$addToSet",
+      "explanation": "`$addToSet` prevents duplicate elements cleanly inside atomic updates."
+    },
+    {
+      "id": "mgq-12",
+      "question": "In `.explain(\"executionStats\")`, which stage indicates your query scanned every document in the collection without an index?",
+      "options": [
+        "IXSCAN",
+        "COLLSCAN",
+        "PROJECTION_COVERED",
+        "SHARD_MERGE"
+      ],
+      "correctAnswer": "COLLSCAN",
+      "explanation": "`COLLSCAN` scans the entire collection; `IXSCAN` confirms index traversal."
+    }
+  ]
+}

@@ -1,0 +1,580 @@
+{
+  "id": "python-data",
+  "slug": "python-data",
+  "name": "Python & Data Foundations",
+  "paths": [
+    "ai-ml"
+  ],
+  "orderIndex": 1,
+  "description": "Python memory & mutability, default args trap, Dict/Set hashing, Generators, Decorators, GIL vs Multiprocessing vs Asyncio, NumPy vectorization, Pandas optimization & Feature Engineering.",
+  "topics": [
+    {
+      "id": "py-memory-references",
+      "orderIndex": 1,
+      "title": "Python Object Model, Names vs References & `is` vs `==`",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Everything in Python is a Heap object (`PyObject` with `type` + `refcount`). Variables are NOT typed boxes—they are **name labels bound to object references**! **`==`** checks value equality (`__eq__`); **`is`** checks exact memory identity (`id(a) == id(b)`—use ONLY for `None`, `True`, `False`!). Watch CPython **Small Integer Caching** (`-5..256`): `256 is 256` returns `True` accidentally while `1000 is 1000` across scopes returns `False`! Production pitfall: writing `if count is 0:` breaks unpredictably past 256—ALWAYS write `if x is None:` and `if count == 0:`!",
+      "codeSnippet": "x = None\nif x is None: pass        # Identity check -> ALWAYS use 'is' for None!\nif count == 0: pass      # Value check -> NEVER write 'count is 0'!",
+      "spokenScript": "In Python, every value lives as an object on the Heap while variables act strictly as name bindings pointing to them. Double-equals invokes value equality, whereas the is operator checks exact pointer identity—making is ideal for None comparisons and dangerous for arbitrary integers or strings where CPython small-integer interning creates misleading matches.",
+      "crossQuestions": [
+        {
+          "q": "Does Python pass function arguments by Value or by Reference?",
+          "a": "Pass-by-Object-Reference (Call-by-Sharing): mutating a passed `list` changes caller's list, while reassigning the local parameter (`items = []`) does NOT change caller's reference!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Python reclaim memory with Reference Counting + Cyclic GC?",
+          "a": "Objects free immediately when `refcount` drops to 0, while a periodic generational cycle collector frees isolated circular references (`a.next = b; b.next = a`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `copy.copy(x)` and `copy.deepcopy(x)`?",
+          "a": "`copy` makes a shallow outer container pointing to shared inner lists/dicts; `deepcopy` recursively clones nested objects cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-mutable-default-args",
+      "orderIndex": 2,
+      "title": "Mutability & The Classic Mutable Default Argument Trap",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "`int`, `float`, `str`, `tuple`, and `frozenset` are **immutable** (safe as `dict` keys/`set` items!); `list`, `dict`, and `set` are **mutable**. **#1 PYTHON INTERVIEW TRAP:** `def add_tag(tag, tags=[]):` evaluates `[]` **STRICTLY ONCE at `def` compile time**, storing that single shared list inside `fn.__defaults__`—every subsequent call mutates and leaks items from earlier calls! Always default mutable params to **`None`** and allocate inside the body (`if tags is None: tags = []`)! Production pitfall: `tuple` containing a mutable `list` (`t = ([1], 2)`) is NOT hashable (`hash(t)` fails)!",
+      "codeSnippet": "# BAD: def append_item(x, bucket=[]): bucket.append(x); return bucket\ndef append_item(x, bucket=None):\n    if bucket is None:\n        bucket = []\n    bucket.append(x)\n    return bucket",
+      "spokenScript": "One classic Python bug stems from mutable default arguments like lists or dicts in function signatures. Because Python evaluates default expressions once when the def statement executes rather than per call, every invocation shares and accumulates mutations inside that same object. The clean standard fix is defaulting to None and allocating a fresh list inside the function body.",
+      "crossQuestions": [
+        {
+          "q": "Can you modify a tuple in Python (`t = (1, [2, 3])`)?",
+          "a": "You cannot reassign tuple slots (`t[0] = 9` errors), yet the inner mutable list `t[1].append(4)` CAN mutate—and because it contains an unhashable list, `t` cannot sit in a `set` or `dict` key!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `word = word + ch` in a loop hurt in Python, and what replaces it?",
+          "a": "Creates $O(N^2)$ intermediate Strings; append characters to a list and finish with `\"\".join(parts)` in $O(N)$!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does `a += [4]` vs `a = a + [4]` behave identically on a shared list?",
+          "a": "NO! `+=` mutates the list IN PLACE (`__iadd__`), updating callers holding references, while `+` binds a brand-new list!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-collections-internals",
+      "orderIndex": 3,
+      "title": "List vs Tuple vs Set vs Dict Internals (Complexity & Ordering)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**`list`**: over-allocated dynamic C-pointer array (`append`/`pop()` $O(1)$, `pop(0)` / `in` scan **$O(N)$**!). **`collections.deque`**: doubly-linked block queue ($O(1)$ `appendleft`/`popleft`!). **`dict` & `set`**: open-addressing Hash Tables (`x in my_set` is **$O(1)$** vs `O(N)` list!). Since Python 3.7+, **`dict` preserves insertion order cleanly** AND splits keys/indices into a compact dense array saving ~20% RAM! **`tuple`**: fixed compact immutable array (faster creation & less RAM than `list`). Production pitfall: checking `if item_id in huge_list:` inside an $O(N)$ data loop turns $O(N)$ cleaning into $O(N^2)$—convert lookup lists to `set` first!",
+      "codeSnippet": "allowed = {'admin', 'editor'} # O(1) hash lookup vs O(N) list scan!\nfrom collections import Counter, defaultdict, deque\ncounts = Counter(tokens) # C-optimized O(N) frequency map",
+      "spokenScript": "Choosing Python collections carefully eliminates silent quadratic slowdowns. Python lists are dynamic arrays making membership checks O(N) linear scans, whereas sets and dicts use compact open-addressing hash tables for O(1) lookup—with Python 3.7+ dicts also preserving insertion order efficiently. For FIFO queues or sliding windows where pop(0) would shift elements in O(N), I use collections.deque for O(1) head operations.",
+      "crossQuestions": [
+        {
+          "q": "Why prefer `dict.get(key, default)` or `collections.defaultdict(list)` cleanly?",
+          "a": "Avoids `KeyError` crashes cleanly and removes verbose `if k not in d: d[k] = []` checks.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Memory footprint: why does `__slots__ = (\"x\", \"y\")` shrink millions of Python objects by ~50%?",
+          "a": "Replaces each instance's heavy dynamic `__dict__` hash table with compact fixed C slot descriptors!",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does `list.sort()` beat `sorted(list)`?",
+          "a": "`list.sort()` mutates in place using Timsort with zero new outer list allocation; `sorted()` works on ANY iterable (sets/tuples/generators) returning a new list.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-generators-comprehensions",
+      "orderIndex": 4,
+      "title": "Generators (`yield`), Comprehensions & Streaming Large ML Datasets",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "A List Comprehension `[transform(x) for x in rows]` builds EVERY result eagerly in RAM! A **Generator Expression** `(transform(x) for x in rows)` or **`yield` function** pauses state cleanly after each item, yielding values one-by-one in **$O(1)$ memory**—indispensable when streaming 50GB JSONL LLM training corpora! Chain lazy pipes cleanly (`lines -> clean -> tokenize -> batch`) without materializing giant temporary lists! Production pitfall: trying to iterate a generator TWICE (`len(gen)` -> `for x in gen:`) finds the generator already exhausted silently on pass 2!",
+      "codeSnippet": "def batch_jsonl(path, batch_size=256):\n    batch = []\n    with open(path, encoding='utf-8') as f:\n        for line in f:\n            batch.append(json.loads(line))\n            if len(batch) == batch_size:\n                yield batch\n                batch = []\n    if batch: yield batch",
+      "spokenScript": "While list comprehensions materialize entire datasets upfront in memory, generators and yield pause execution per item to stream arbitrarily huge multi-gigabyte corpora in O(1) RAM. In data and LLM ingestion pipelines, chaining generators cleanly batches JSONL files without RAM spikes—remembering generators exhaust after one pass and don't support len or indexing.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `yield` and `yield from`?",
+          "a": "`yield from sub_gen()` delegates directly to an inner sub-generator/iterable cleanly without an explicit outer loop.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How can `itertools.islice(gen, 100)` inspect the first 100 items safely?",
+          "a": "Pulls strictly 100 iterations from an infinite/huge generator in $O(1)$ extra memory instead of `list(gen)[:100]` (which loads everything!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Dictionary & Set comprehensions example?",
+          "a": "`{u.id: u.name for u in users if u.active}` builds maps cleanly at C speed faster than manual `.append`/`dict` loops.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-decorators-context-mgr",
+      "orderIndex": 5,
+      "title": "Decorators (`@functools.wraps`) & Context Managers (`with`)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "A **Decorator** wraps a function (`fn = decorator(fn)`) cleanly to inject timing, caching (`@lru_cache`), retries, or auth guards without editing function bodies—ALWAYS attach **`@functools.wraps(fn)`** inside wrappers so original `__name__`, `__doc__`, and FastAPI/pytest type signatures survive intact! A **Context Manager** (`with open(...)` or `@contextlib.contextmanager`) guarantees deterministic resource cleanup in `__exit__` (closing files, releasing DB/GPU handles) even when exceptions fire! Production pitfall: omitting `@functools.wraps(fn)` breaks FastAPI/Click route inspection and prints `\"wrapper\"` in every profiler log!",
+      "codeSnippet": "import functools, time\ndef timed(fn):\n    @functools.wraps(fn) # Preserves original __name__ & docstring!\n    def wrapper(*args, **kwargs):\n        t0 = time.perf_counter()\n        try: return fn(*args, **kwargs)\n        finally: print(f\"{fn.__name__} took {(time.perf_counter()-t0)*1000:.1f}ms\")\n    return wrapper",
+      "spokenScript": "Decorators apply cross-cutting behaviors like timing, retries, or @lru_cache memoization declaratively around functions, where @functools.wraps preserves metadata and signatures critical for FastAPI and debugging. Meanwhile, Context Managers implemented via __enter__/__exit__ or @contextmanager guarantee deterministic file, socket, and GPU memory cleanup through Python's with block regardless of exceptions.",
+      "crossQuestions": [
+        {
+          "q": "How do you write a Decorator accepting arguments like `@retry(max_attempts=3)`?",
+          "a": "Nest 3 functions: outer `retry(max_attempts)` returns the actual `decorator(fn)`, which returns `wrapper(*args, **kwargs)`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What bug can `@functools.lru_cache` cause if placed onto an instance method `self.compute(x)`?",
+          "a": "`lru_cache` stores `self` strongly as part of the cache key, keeping instances alive in memory forever until GC stops!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if an exception raises inside a `with` block—does `__exit__` still run?",
+          "a": "ALWAYS! `__exit__(exc_type, exc_val, exc_tb)` receives the exception details and suppresses it only if returning `True`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-gil-concurrency",
+      "orderIndex": 6,
+      "title": "CPython GIL vs Multiprocessing vs Asyncio Concurrency",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "CPython protects internal `refcount` memory with a **Global Interpreter Lock (GIL)**: strictly ONE Python thread executes Python bytecode per process at a time! That means Python `threading` speeds up **Blocking I/O** (HTTP/DB waits release the GIL!), yet gives ZERO speedup (or runs SLOWER!) on pure-Python CPU loops! **Selection Rule:** **(1) Heavy Network/LLM API I/O (`100s` concurrent OpenAI/Gemini calls):** `asyncio` (`httpx.AsyncClient` + `asyncio.gather`) in ONE light thread! **(2) Legacy blocking I/O SDKs:** `ThreadPoolExecutor`. **(3) Pure-Python CPU / Data prep:** `multiprocessing` / `ProcessPoolExecutor` (separate OS processes & separate GILs!) OR **NumPy/PyTorch C extensions** (which release the GIL internally!). Production pitfall: calling `time.sleep()` or sync `requests.get()` inside FastAPI `async def` routes blocks the ENTIRE `asyncio` event loop for every user!",
+      "codeSnippet": "// Asyncio LLM fan-out (I/O): use httpx.AsyncClient + asyncio.Semaphore(10)\n// NEVER call sync requests.get() or time.sleep() inside FastAPI async def!",
+      "spokenScript": "CPython's Global Interpreter Lock allows only one thread to execute Python bytecode at once, protecting memory reference counts cleanly. Because network I/O and C libraries like NumPy or PyTorch release the GIL, I choose concurrency models by workload: asyncio with async HTTP clients for massive parallel LLM or DB I/O, multiprocessing across OS processes for pure Python CPU loops, and never mixing blocking calls like requests.get inside async FastAPI handlers.",
+      "crossQuestions": [
+        {
+          "q": "Wait—in FastAPI, why make a blocking SQLAlchemy / sync ML handler plain `def route()` instead of `async def route()`?",
+          "a": "FastAPI automatically runs synchronous `def` routes in an AnyIO worker threadpool cleanly, whereas `async def` runs directly on the main Event Loop—blocking it completely if sync code sits inside!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why doesn't NumPy/PyTorch matrix math hit the GIL bottleneck?",
+          "a": "Heavy tensor loops execute in compiled C/CUDA extensions that explicitly drop the GIL via `Py_BEGIN_ALLOW_THREADS` while computing!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does Python 3.13+ free-threaded mode (PEP 703) introduce?",
+          "a": "Experimental `--disable-gil` builds aiming toward lock-free / per-object thread-safe CPython concurrency.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-numpy-vectorization",
+      "orderIndex": 7,
+      "title": "NumPy Internals: Vectorization, Memory Views & Broadcasting",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Python `list` stores boxed pointers scattered across Heap checking types on every loop step. **`numpy.ndarray`** stores homogeneous contiguous raw C bytes (`float32`/`int64`), executing **Vectorized SIMD CPU ops 50x–100x faster**! Slicing a NumPy array (`b = a[10:20]`) returns a **zero-copy View** (`b[0] = 9` mutates `a` too—call `.copy()` if independent!). **Broadcasting** aligns trailing shapes automatically (`(100, 64) - (64,)` subtracts feature means across all 100 rows cleanly!). Production pitfall: summing `float16` or copying large matrices unnecessarily (`arr = arr + 1` allocates new RAM vs in-place `arr += 1`) spikes RAM cleanly.",
+      "codeSnippet": "import numpy as np\n# Batch cosine similarity across matrix E (N x D) and query q (D,) in 1 vectorized line:\nscores = (E @ q) / (np.linalg.norm(E, axis=1) * np.linalg.norm(q) + 1e-12)",
+      "spokenScript": "NumPy outperforms native Python loops by storing homogeneous typed numbers contiguously in C arrays and running SIMD vectorized math without Python interpreter per-element checks. Understanding Views vs Copies saves huge memory—basic slices share underlying buffers in O(1), while Broadcasting stretches smaller dimension shapes automatically during matrix normalization and batch similarity scoring.",
+      "crossQuestions": [
+        {
+          "q": "Basic slice `a[:5]` vs Fancy Indexing `a[[0, 2, 4]]` in NumPy?",
+          "a": "Basic slicing returns a zero-copy **View** sharing memory; fancy indexing (`a[mask]` or index arrays) always allocates a **Copy**!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are the 2 NumPy Broadcasting rules when operating on shapes `(A, B)` and `(C,)`?",
+          "a": "Compare dimensions right-to-left: dimensions match when they are equal OR one of them is `1` (missing leading axes implicitly pad as `1`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why add `+ 1e-12` epsilon in `norm` divisions in ML code?",
+          "a": "Prevents `ZeroDivisionError` / `NaN` vectors if an input embedding is zero-filled!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-pandas-perf",
+      "orderIndex": 8,
+      "title": "Pandas Optimization: Avoiding iterrows() & SettingWithCopyWarning",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "**Rule #1:** NEVER iterate rows with `df.iterrows()` (allocates a heavy Series per row — 100x slower!)—use vectorized column expressions (`df[\"margin\"] = df[\"rev\"] - df[\"cost\"]`), `np.where` / `np.select`, or `.str` / `.dt` accessors! Fix **`SettingWithCopyWarning`**: filtering `sub = df[df[\"age\"] > 18]` and writing `sub[\"flag\"] = 1` mutates ambiguously on a possible view—use explicit `sub = df.loc[df[\"age\"] > 18].copy()` OR assign cleanly onto the original DataFrame via `.loc[mask, \"col\"] = val`! Production pitfall: parsing 500k CSV rows with `object` string columns eats GBs—downcast categoricals (`category`) and `float32`, or switch multi-GB analytics cleanly to **Polars / DuckDB**!",
+      "codeSnippet": "df = df.copy()\ndf.loc[df['score'] >= 80, 'tier'] = 'High' # Single-step .loc avoids SettingWithCopyWarning!\ndf['dept_avg'] = df.groupby('dept')['salary'].transform('mean') # Aligned row-wise!",
+      "spokenScript": "In Pandas pipelines, avoiding row-by-row iterrows loops in favor of vectorized column arithmetic, np.where, and groupby transform keeps feature processing fast even on hundreds of thousands of rows. To prevent ambiguous SettingWithCopy bugs when subsetting DataFrames, I assign directly via .loc[mask, col] or create an explicit .copy(), and switch to Polars or DuckDB whenever datasets exceed RAM comfortably.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `groupby().agg()` and `groupby().transform()`?",
+          "a": "`agg()` collapses groups down to 1 summary row per group; `transform()` broadcasts group statistics back matching every original row's index (perfect for normalizing features per group!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why check `.isna()` / handle `NaN` carefully before integer conversions?",
+          "a": "Standard NumPy `int64` lacked null representation (`pd.Int64Dtype()` nullable int or fillna first handles missing cleanly).",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does **Polars** or **DuckDB** outperform Pandas cleanly?",
+          "a": "Datasets multi-GB where Pandas eager copies OOM—Polars runs multi-threaded lazy Rust query plans and DuckDB executes fast columnar SQL directly on Parquet files!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-eda-outliers",
+      "orderIndex": 9,
+      "title": "Exploratory Data Analysis (EDA), Missing Values & Outliers",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Always inspect distributions (`describe()`, missing percentages, cardinality, target balance, duplicate IDs, timestamps) BEFORE modeling! **Missingness types:** MCAR vs MAR vs MNAR (sometimes missing itself is a signal—add a binary `col_is_missing` indicator!). **Imputation:** Median beats Mean on skewed income/price data; drop columns >60% empty unless critical. **Outliers:** Never delete outliers blindly (fraud transactions ARE outliers!)—inspect domain validity, clip/winsorize extremes (`1st–99th` percentile) or log-transform skewed right tails (`np.log1p(x)`), and prefer tree models (XGBoost/RF) which handle monotonic skew & outliers naturally! Production pitfall: imputing using dataset-wide medians BEFORE splitting train/test leaks test distribution!",
+      "codeSnippet": "# Safe right-skew compression handling 0s cleanly:\nX_train['income_log'] = np.log1p(X_train['income'].clip(lower=0))",
+      "spokenScript": "Before training models, EDA uncovers target imbalance, skewed distributions, duplicate keys, and missing-data patterns. For skewed continuous columns like salary or latency, median imputation and np.log1p transforms preserve stability far better than means, while sometimes missingness itself warrants a binary indicator feature. Crucially, every outlier cap and imputer statistics computation runs strictly on the training split.",
+      "crossQuestions": [
+        {
+          "q": "Why does `np.log1p(x)` beat `np.log(x)` on positive tabular features?",
+          "a": "`log1p(x) = log(1 + x)` handles `0` cleanly without `-inf` errors (`log1p(0) == 0`) and preserves precision near zero.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Mean vs Median vs Model-Based (KNN/Iterative) imputation?",
+          "a": "Median is robust to extreme outliers cleanly and fast; Iterative/KNN imputers exploit correlated columns when missingness is MAR (just watch inference latency!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "When should outliers NEVER be removed?",
+          "a": "Fraud detection, anomaly detection, or tail-latency SLA prediction—there, extremes ARE the target signal!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-feature-engineering",
+      "orderIndex": 10,
+      "title": "Feature Engineering, Scaling & Encoding Without Data Leakage",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Use **scikit-learn `Pipeline` + `ColumnTransformer`** so EVERY scaler/encoder `.fit()` runs strictly inside CV training folds cleanly! **Scaling:** Tree models (Decision Trees, Random Forest, XGBoost) are **scale-invariant** (no scaling needed!); Linear Models, Logistic Regression, SVM, KNN, K-Means, and Neural Nets **require** scaling (`StandardScaler` zero-mean unit-variance; `RobustScaler` median/IQR when outliers exist; `MinMaxScaler` bounded `[0, 1]`). **Categorical Encoding:** One-Hot (`drop=\"first\"` on unregularized linear models avoiding multicollinearity) for low cardinality (`<= 15`); Target Encoding (`TargetEncoder(cv=5)` with smoothing!) or Embeddings for high-cardinality IDs like `city` / `zip_code`! Production pitfall: LabelEncoding `\"Red=0, Green=1, Blue=2\"` tells Linear Regression wrongly that `Blue = 2 * Green`!",
+      "codeSnippet": "from sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\npre = ColumnTransformer([\n  ('num', StandardScaler(), num_cols),\n  ('cat', OneHotEncoder(handle_unknown='ignore'), cat_cols)\n]) # Guaranteed zero data leakage inside cross_val_score!",
+      "spokenScript": "Good features often lift accuracy more than swapping model architectures. I match preprocessing to the algorithm—scaling numerics with StandardScaler or RobustScaler for distance, linear, and neural models while letting tree ensembles handle raw monotonic scales, and picking One-Hot Encoding for low cardinality or cross-validated Target Encoding for high cardinality categories. Wrapping all steps inside scikit-learn Pipeline and ColumnTransformer makes data leakage across train-test splits impossible.",
+      "crossQuestions": [
+        {
+          "q": "What happens in production if a brand-new unseen city `\"Pune\"` arrives at `OneHotEncoder`?",
+          "a": "Default `handle_unknown=\"error\"` crashes inference! Always pass `handle_unknown=\"ignore\"` (emits all zeros cleanly).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `Ordinal / LabelEncoding` hurt Logistic Regression yet work reasonably inside deep XGBoost?",
+          "a": "Linear models multiply numbers linearly (`2 * category` implies fake magnitude order); trees can isolate splits cleanly, though One-Hot/native categorical still beats arbitrary IDs.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why encode cyclical features (`hour` `0..23`, `month` `1..12`) with `sin` and `cos`?",
+          "a": "So hour `23:00` sits directly next to `00:00` smoothly instead of jumping across opposite ends `[0, 23]`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-imbalanced-data",
+      "orderIndex": 11,
+      "title": "Handling Severe Class Imbalance (Class Weights vs SMOTE vs Thresholding)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "With 99.5% legitimate vs 0.5% fraud, naive training predicts all-negatives unless handled cleanly: (1) Set **`class_weight=\"balanced\"`** (or `scale_pos_weight = neg/pos` in XGBoost—simplest, no synthetic noise, keeps data distribution real!); (2) **Tune Decision Threshold** on Precision-Recall curve rather than staying blindly on `0.5`!; (3) **SMOTE** oversamples minority examples cleanly ONLY inside each **training fold** (NEVER oversample BEFORE train-test split—exact clones/interpolations leaking into validation inflate fake F1 to 99%!). Production pitfall: applying SMOTE distorts calibrated model probabilities (outputting 0.7 instead of true 0.02 fraud likelihood)—recalibrate via Platt/Isotonic scaling if probabilities feed downstream expected-value math!",
+      "codeSnippet": "# Step 1: Prefer class_weight='balanced' (zero leakage, clean!)\nclf = LogisticRegression(class_weight='balanced')\n# Or imblearn.pipeline.Pipeline([('smote', SMOTE()), ('clf', clf)]) -> SMOTE strictly per-fold!",
+      "spokenScript": "Before synthetically resampling imbalanced datasets like fraud or churn, I try class_weight=\"balanced\" or XGBoost scale_pos_weight paired with Stratified splits and Precision-Recall threshold tuning—since resampling shifts calibrated probabilities. Whenever SMOTE oversampling genuinely helps minority recall, I place it strictly inside an imbalanced-learn Pipeline so synthetic neighbors are generated solely inside each training fold, never leaking into validation.",
+      "crossQuestions": [
+        {
+          "q": "Why NEVER run SMOTE on the full dataset BEFORE `train_test_split`?",
+          "a": "Synthetic minority points interpolated using test neighbors leak directly across splits, yielding wildly inflated fake offline scores that fail in production.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does oversampling break predicted probability calibration (`predict_proba`)?",
+          "a": "Yes! Prior probabilities shift from `1%` to `50%`—apply Platt Scaling / Isotonic Calibration or rebalance log-odds offset cleanly afterward.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why ALWAYS pass `stratify=y` into `train_test_split` on imbalanced labels?",
+          "a": "Guarantees identical minority class proportions across train, validation, and test splits cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "py-typing-pydantic-ops",
+      "orderIndex": 12,
+      "title": "Production Python: Type Hints, Pydantic v2 & FastAPI Model Serving",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Jupyter notebooks aren't production APIs! Wrap inference cleanly inside modular `.py` packages using **Type Hints (`list[float]`, `Optional[str]`)**, **Pydantic v2 `BaseModel`** (Rust-backed runtime schema validation matching FastAPI OpenAPI docs cleanly!), virtual environments (`uv`/`venv` + pinned `requirements.txt`), and **FastAPI** loading the model **ONCE at startup (`lifespan` context)** rather than reloading 500MB weights inside every `/predict` endpoint! Production pitfall: loading weights inside the route handler turns 10ms inference into 4-second OOM crashes!",
+      "codeSnippet": "from fastapi import FastAPI\nfrom pydantic import BaseModel, Field\n\nclass PredictReq(BaseModel):\n    features: list[float] = Field(min_length=4, max_length=64)\n\n# Load ML model ONCE in lifespan startup -> reuse in /predict cleanly!",
+      "spokenScript": "To move models safely from notebooks into production services, I refactor preprocessing and inference into typed Python modules served with FastAPI and Pydantic v2. Models and scalers load once at startup inside lifespan handlers rather than per request, while Pydantic enforces strict input shapes and bounds upfront with automatic OpenAPI documentation and clean 422 validation errors.",
+      "crossQuestions": [
+        {
+          "q": "Why load ML models in FastAPI `lifespan` instead of module import time or per-request?",
+          "a": "Loading per request destroys latency/RAM; `lifespan` loads deterministically once on server boot and releases GPU/DB handles cleanly on shutdown.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Pydantic `BaseModel` vs `@dataclass`?",
+          "a": "Standard `@dataclass` skips runtime type validation/coercion (`\"123\"` stays string even if typed `int`); Pydantic validates, coerces, and emits JSON schemas natively.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you keep Python builds reproducible across machines (`requirements.txt` vs `uv.lock` / `poetry.lock`)?",
+          "a": "Pin exact transitive hashes in `uv.lock`/`poetry.lock` or `pip-compile` so unexpected upstream updates don't break NumPy/PyTorch ABI compatibility.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "pyp-1",
+      "title": "Fix Mutable Default Argument + Safe Deduplication Preserving Order",
+      "difficulty": "Easy",
+      "prompt": "Fix `def add_items(new_items, seen=[]): ...` so consecutive calls stay isolated AND return unique items in original order in $O(N)$.",
+      "hint": "Default `seen=None`, use `dict.fromkeys(...)` or a `set` alongside output list.",
+      "solution": "def unique_ordered(new_items, base=None):\n    seen = set(base) if base is not None else set()\n    out = list(base) if base is not None else []\n    for item in new_items:\n        if item not in seen:\n            seen.add(item)\n            out.append(item)\n    return out"
+    },
+    {
+      "id": "pyp-2",
+      "title": "Stream & Filter 10GB Log File With $O(1)$ Memory Generator Pipeline",
+      "difficulty": "Medium",
+      "prompt": "Read lines lazily from `events.jsonl`, parse valid JSON errors (`level == \"ERROR\"`), and yield messages without loading the file.",
+      "hint": "Use `with open(...)` generator yielding cleanly line by line.",
+      "solution": "def stream_errors(path):\n    with open(path, 'r', encoding='utf-8') as f:\n        for line in f:\n            row = json.loads(line)\n            if row.get('level') == 'ERROR':\n                yield row['message']"
+    },
+    {
+      "id": "pyp-3",
+      "title": "Compute Pairwise Cosine Similarity Matrix Between Queries & Docs in NumPy",
+      "difficulty": "Medium",
+      "prompt": "Given `Q` shape `(M, D)` and `D_mat` shape `(N, D)`, return similarity matrix shape `(M, N)` in vectorized NumPy.",
+      "hint": "Normalize rows of `Q` and `D_mat` via `np.linalg.norm(..., axis=1, keepdims=True) + 1e-12`, then `Q_norm @ D_norm.T`.",
+      "solution": "def pairwise_cosine(Q, D_mat):\n    Qn = Q / (np.linalg.norm(Q, axis=1, keepdims=True) + 1e-12)\n    Dn = D_mat / (np.linalg.norm(D_mat, axis=1, keepdims=True) + 1e-12)\n    return Qn @ Dn.T"
+    },
+    {
+      "id": "pyp-4",
+      "title": "Replace Slow Pandas `iterrows()` With Vectorized Feature Transform",
+      "difficulty": "Easy",
+      "prompt": "Rewrite slow `for idx, row in df.iterrows(): df.loc[idx, \"risk\"] = \"HIGH\" if row[\"late\"] > 3 and row[\"amt\"] > 500 else \"LOW\"` cleanly.",
+      "hint": "Use `np.where((df[\"late\"] > 3) & (df[\"amt\"] > 500), \"HIGH\", \"LOW\")`.",
+      "solution": "df['risk'] = np.where((df['late'] > 3) & (df['amt'] > 500), 'HIGH', 'LOW')"
+    },
+    {
+      "id": "pyp-5",
+      "title": "Build Leakage-Free scikit-learn ColumnTransformer Pipeline",
+      "difficulty": "Medium",
+      "prompt": "Impute missing numeric values (median) + `StandardScaler`, One-Hot encode categoricals (`handle_unknown=\"ignore\"`), and wire LogisticRegression.",
+      "hint": "Combine `SimpleImputer`, `StandardScaler`, `OneHotEncoder` inside `ColumnTransformer` + `Pipeline`.",
+      "solution": "num_pipe = Pipeline([('imp', SimpleImputer(strategy='median')), ('sc', StandardScaler())])\ncat_pipe = Pipeline([('imp', SimpleImputer(strategy='most_frequent')), ('ohe', OneHotEncoder(handle_unknown='ignore'))])\nprep = ColumnTransformer([('num', num_pipe, num_cols), ('cat', cat_pipe, cat_cols)])\nmodel = Pipeline([('prep', prep), ('clf', LogisticRegression(class_weight='balanced'))])"
+    },
+    {
+      "id": "pyp-6",
+      "title": "Write Bounded Asyncio Concurrency Batcher for LLM API Calls",
+      "difficulty": "Medium",
+      "prompt": "Call async `fetch_llm(prompt)` across 100 prompts concurrently capped at max 10 simultaneous requests using `asyncio.Semaphore`.",
+      "hint": "Wrap `async with sem: return await fetch_llm(p)` and `await asyncio.gather(...)`.",
+      "solution": "async def run_batch(prompts, fetch_llm, max_conc=10):\n    sem = asyncio.Semaphore(max_conc)\n    async def bounded(p):\n        async with sem:\n            return await fetch_llm(p)\n    return await asyncio.gather(*(bounded(p) for p in prompts))"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "pyq-1",
+      "question": "What bug happens in `def record(val, history=[]): history.append(val); return history`?",
+      "options": [
+        "SyntaxError in Python 3",
+        "Default list `[]` evaluates ONCE at `def` time so subsequent calls mutate and leak items from earlier calls",
+        "Python converts `[]` to tuple automatically",
+        "Memory frees `history` too early"
+      ],
+      "correctAnswer": "Default list `[]` evaluates ONCE at `def` time so subsequent calls mutate and leak items from earlier calls",
+      "explanation": "Always use `history=None` and initialize `[]` inside the function."
+    },
+    {
+      "id": "pyq-2",
+      "question": "When testing if a variable is `None`, why prefer `x is None` over `x == None`?",
+      "options": [
+        "No difference ever",
+        "`is None` checks fast pointer identity and cannot be fooled by custom objects overriding `__eq__`",
+        "`x == None` throws TypeError",
+        "`is` works on all integers too"
+      ],
+      "correctAnswer": "`is None` checks fast pointer identity and cannot be fooled by custom objects overriding `__eq__`",
+      "explanation": "Use `is` strictly for `None`/`True`/`False`, and `==` for numbers/strings."
+    },
+    {
+      "id": "pyq-3",
+      "question": "Why does Python `threading` fail to speed up pure-Python CPU math loops across 8 CPU cores?",
+      "options": [
+        "Python forbids creating >1 thread",
+        "CPython's Global Interpreter Lock (GIL) allows only 1 thread to run Python bytecode at a time per process",
+        "OS schedules threads onto 1 core",
+        "Threads lack access to RAM"
+      ],
+      "correctAnswer": "CPython's Global Interpreter Lock (GIL) allows only 1 thread to run Python bytecode at a time per process",
+      "explanation": "Use `multiprocessing` or C-accelerated NumPy/PyTorch for CPU compute; `asyncio`/`threading` for I/O."
+    },
+    {
+      "id": "pyq-4",
+      "question": "Why does slicing a NumPy array (`b = a[2:6]`) execute in $O(1)$ without extra RAM?",
+      "options": [
+        "NumPy compresses ints",
+        "Basic slicing returns a **View** sharing the same underlying contiguous C memory buffer (mutating `b` mutates `a`)",
+        "NumPy copies arrays in a background thread",
+        "Lists work identically"
+      ],
+      "correctAnswer": "Basic slicing returns a **View** sharing the same underlying contiguous C memory buffer (mutating `b` mutates `a`)",
+      "explanation": "Call `.copy()` explicitly if independent mutation is required (fancy indexing copies automatically)."
+    },
+    {
+      "id": "pyq-5",
+      "question": "Which Python collection provides $O(1)$ removal from BOTH ends (for BFS queues / sliding windows)?",
+      "options": [
+        "list",
+        "tuple",
+        "collections.deque",
+        "set"
+      ],
+      "correctAnswer": "collections.deque",
+      "explanation": "`list.pop(0)` shifts all elements in $O(N)$, whereas `deque.popleft()` is $O(1)$."
+    },
+    {
+      "id": "pyq-6",
+      "question": "What happens if you omit `@functools.wraps(fn)` inside a Python decorator wrapper?",
+      "options": [
+        "The decorated function refuses to run",
+        "Original `__name__`, `__doc__`, and signature metadata get replaced by `\"wrapper\"`, breaking FastAPI/profilers",
+        "Memory leaks immediately",
+        "Type hints turn into `int`"
+      ],
+      "correctAnswer": "Original `__name__`, `__doc__`, and signature metadata get replaced by `\"wrapper\"`, breaking FastAPI/profilers",
+      "explanation": "Always decorate inner wrapper functions with `@functools.wraps(fn)`."
+    },
+    {
+      "id": "pyq-7",
+      "question": "Why does calling blocking `requests.get(url)` inside a FastAPI `async def` endpoint stall the whole server?",
+      "options": [
+        "Pydantic blocks sync HTTP",
+        "Synchronous calls inside `async def` freeze the single `asyncio` event loop thread until the socket finishes",
+        "FastAPI forbids JSON in async routes",
+        "GIL kills `requests`"
+      ],
+      "correctAnswer": "Synchronous calls inside `async def` freeze the single `asyncio` event loop thread until the socket finishes",
+      "explanation": "Use `httpx.AsyncClient` inside `async def` routes (or declare sync handlers as plain `def`)."
+    },
+    {
+      "id": "pyq-8",
+      "question": "Why must `StandardScaler().fit()` and `SMOTE().fit_resample()` ALWAYS run strictly AFTER splitting train & test (inside CV folds)?",
+      "options": [
+        "scikit-learn crashes otherwise",
+        "Fitting on combined data leaks test statistics/neighbors into training, yielding fake inflated offline accuracy",
+        "Test sets cannot be transformed",
+        "It doubles RAM"
+      ],
+      "correctAnswer": "Fitting on combined data leaks test statistics/neighbors into training, yielding fake inflated offline accuracy",
+      "explanation": "Wrap preprocessing inside scikit-learn / imblearn `Pipeline` to prevent leakage automatically."
+    },
+    {
+      "id": "pyq-9",
+      "question": "Which parameter on `OneHotEncoder` prevents production inference crashes when an unseen category value arrives?",
+      "options": [
+        "drop=\"first\"",
+        "handle_unknown=\"ignore\"",
+        "sparse=False",
+        "dtype=int"
+      ],
+      "correctAnswer": "handle_unknown=\"ignore\"",
+      "explanation": "Unknown categories encode cleanly as all-zeros instead of raising `ValueError`."
+    },
+    {
+      "id": "pyq-10",
+      "question": "How does `df.groupby(\"dept\")[\"salary\"].transform(\"mean\")` differ from `.agg(\"mean\")` in Pandas?",
+      "options": [
+        "Throws error without `.reset_index()`",
+        "`transform` returns a Series aligned to the original row count/index, letting you assign group averages directly back onto `df`",
+        "`agg` runs slower on strings",
+        "`transform` drops null rows"
+      ],
+      "correctAnswer": "`transform` returns a Series aligned to the original row count/index, letting you assign group averages directly back onto `df`",
+      "explanation": "`agg` reduces to 1 row per group; `transform` preserves original shape for feature engineering."
+    },
+    {
+      "id": "pyq-11",
+      "question": "What happens if you add `__slots__ = (\"id\", \"score\")` to a Python class instantiated 5 million times?",
+      "options": [
+        "Prevents garbage collection",
+        "Eliminates per-instance `__dict__` hash maps, cutting RAM usage sharply (~40–50%)",
+        "Converts attributes to immutable globals",
+        "Disables inheritance"
+      ],
+      "correctAnswer": "Eliminates per-instance `__dict__` hash maps, cutting RAM usage sharply (~40–50%)",
+      "explanation": "Compact fixed slots skip per-object dictionary overhead."
+    },
+    {
+      "id": "pyq-12",
+      "question": "Why does `np.log1p(x)` beat `np.log(x)` when transforming skewed revenue/count features?",
+      "options": [
+        "Runs on GPUs automatically",
+        "Handles `x = 0` safely (`log(1 + 0) = 0`) without `-inf` crashes",
+        "Converts strings to floats",
+        "Scales data to `[-1, 1]`"
+      ],
+      "correctAnswer": "Handles `x = 0` safely (`log(1 + 0) = 0`) without `-inf` crashes",
+      "explanation": "`log1p` computes $\\ln(1+x)$ accurately even near 0."
+    }
+  ]
+}

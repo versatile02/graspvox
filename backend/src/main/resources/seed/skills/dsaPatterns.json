@@ -1,0 +1,732 @@
+{
+  "id": "dsa-patterns",
+  "slug": "dsa-patterns",
+  "name": "DSA & 30-Min Coding Patterns",
+  "paths": [
+    "java-full-stack",
+    "backend",
+    "mern",
+    "frontend"
+  ],
+  "orderIndex": 8,
+  "description": "Big-O & Complexity, Two Pointers, Sliding Window, Prefix Sum, Hashing, Monotonic Stack, Binary Search on Answer, LinkedList, Trees/BST, Heaps/Top-K, Graph BFS/Topo Sort, Backtracking & DP.",
+  "topics": [
+    {
+      "id": "dsa-bigo-complexity",
+      "orderIndex": 1,
+      "title": "Time & Space Complexity Intuition (Constraints -> Pattern Mapping)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Before writing one line of code, inspect `N`: if $N le 10^3$, $O(N^2)$ passes; if $N le 10^5$, you strictly MUST hit $O(N log N)$ or $O(N)$ (Two Pointers, Hashing, Sliding Window, Prefix Sum, Binary Search); if $N le 20$, expect Backtracking/Bitmask $O(2^N)$. Remember Space Complexity includes **recursion call-stack depth** ($O(H)$ for trees, $O(N)$ worst-case skewed)! Production pitfall: ignoring `int` overflow when summing $10^5$ elements up to $10^9$ (`long sum`), or appending `O(N)` string copies inside loops.",
+      "codeSnippet": "// Constraint cheat-sheet (~10^8 ops/sec limit):\n// N <= 20      -> Backtracking O(2^N) / O(N!)\n// N <= 10^3    -> DP / Nested loop O(N^2)\n// N <= 10^5    -> Sorting / Heap O(N log N) or Linear O(N)\n// N <= 10^9+   -> Math / Binary Search O(log N) or O(1)",
+      "spokenScript": "In every 30-minute coding round, I read input constraints first to prune candidate algorithms immediately. If N reaches 100,000, quadratic loops will time out, guiding me straight toward O(N) Hashing, Two Pointers, Sliding Window, or O(N log N) sorting and binary search. I also always account for implicit recursion stack space and guard intermediate arithmetic against 32-bit integer overflow using long.",
+      "crossQuestions": [
+        {
+          "q": "Amortized $O(1)$ vs Worst-Case $O(1)$?",
+          "a": "`ArrayList.add()` is amortized $O(1)$: 99.9% of calls are $O(1)$, occasional 1.5x resizes take $O(N)$, averaging out to constant per op.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Time complexity of `O(N)` recursive Fibonacci vs Memoized DP?",
+          "a": "Naive recursive branches twice per step -> $O(2^N)$; memoization computes each state once -> $O(N)$ time, $O(N)$ space (or $O(1)$ space iterative).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Space complexity of iterative DFS vs recursive DFS on a skewed 100k-node linked tree?",
+          "a": "Recursive DFS risks `StackOverflowError` ($O(N)$ stack); explicit `ArrayDeque` DFS runs safely on Heap ($O(N)$).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-hashing-frequency",
+      "orderIndex": 2,
+      "title": "Hashing & Frequency Maps (Two Sum, Subarray Sum, Anagrams)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Trade $O(N)$ HashMap/HashSet space to turn $O(N^2)$ inner lookup scans into $O(1)$ probes: store `value -> index` (Two Sum), `prefixSum -> count` (Subarray Sum = K), or canonical frequency key (Group Anagrams). For lowercase ASCII a..z, replace heavy `HashMap<Character, Integer>` with a tiny 26-int array (`freq[c - 'a']++`)! Production pitfall: inserting `num` into Two Sum map BEFORE checking `target - num` matches an element with itself when `target = 2 * num`!",
+      "codeSnippet": "public int[] twoSum(int[] nums, int target) {\n    Map<Integer, Integer> seen = new HashMap<>();\n    for (int i = 0; i < nums.length; i++) {\n        int need = target - nums[i];\n        if (seen.containsKey(need)) return new int[]{seen.get(need), i};\n        seen.put(nums[i], i); // Put AFTER checking complement!\n    }\n    return new int[]{};\n}",
+      "spokenScript": "Whenever a brute-force solution searches backward through seen elements in O(N^2), a HashMap or HashSet reduces lookup to O(1) expected time. Notice in Two Sum we check target minus current before inserting the current index so an element never pairs with itself. And when keys are fixed lowercase letters, a 26-element int array beats HashMap on both constant speed and zero boxing allocation.",
+      "crossQuestions": [
+        {
+          "q": "How do you find Longest Consecutive Sequence in an UNSORTED array in $O(N)$?",
+          "a": "Insert all numbers in a `HashSet`, then ONLY start counting upward chains from numbers `x` where `!set.contains(x - 1)` (chain heads)—visiting each element at most twice!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Time complexity of Group Anagrams using frequency signature vs sorting each word?",
+          "a": "Sorting each length-K word takes $O(N \\cdot K \\log K)$; building `#a2#b1...` count key takes $O(N \\cdot K)$.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does Java `Arrays.hashCode` differ from `arr.hashCode()`?",
+          "a": "`int[]` is an Object whose `.hashCode()` hashes memory identity, NOT contents! Never use raw arrays as `HashMap` keys without wrapping!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-prefix-sum",
+      "orderIndex": 3,
+      "title": "Prefix Sum + HashMap (Subarray Sum Equals K with Negatives)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Sliding Window FAILS when arrays contain **negative numbers** because expanding/shrinking stops changing the sum monotonically! Instead, store running cumulative sums: `sum(i..j) = prefix[j] - prefix[i-1]`. Counting subarrays summing to `k` just checks how many times `currentPrefix - k` already appeared in a HashMap! **Seed `map.put(0, 1)` BEFORE the loop** to count subarrays starting right at index `0`. Production pitfall: forgetting `map.put(0, 1)` misses every valid subarray anchored at index 0!",
+      "codeSnippet": "public int subarraySum(int[] nums, int k) {\n    Map<Integer, Integer> count = new HashMap<>();\n    count.put(0, 1); // Crucial seed for subarrays starting at index 0!\n    int sum = 0, ans = 0;\n    for (int x : nums) {\n        sum += x;\n        ans += count.getOrDefault(sum - k, 0);\n        count.merge(sum, 1, Integer::sum);\n    }\n    return ans;\n}",
+      "spokenScript": "While Sliding Window requires monotonic non-negative inputs, Prefix Sum paired with a HashMap solves arbitrary subarray target sums even with negative numbers in O(N) time and space. At each step, if the running sum is S, any previous prefix equal to S minus K marks a valid subarray ending here. Always seed the map with prefix 0 occurring once so full prefixes matching K from index 0 are counted cleanly.",
+      "crossQuestions": [
+        {
+          "q": "Why can't Sliding Window solve Subarray Sum Equals K when negative numbers exist?",
+          "a": "Because adding a negative later might bring an exceeded window sum back down to K, so shrinking left loses valid answers.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does 2D Prefix Sum answer rectangular matrix sum queries in $O(1)$?",
+          "a": "`P[r2][c2] - P[r1-1][c2] - P[r2][c1-1] + P[r1-1][c1-1]` via inclusion-exclusion.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference Array trick for multiple range additions `[L, R] += val`?",
+          "a": "Add `+val` at `diff[L]` and `-val` at `diff[R+1]`, then take one $O(N)$ prefix sum at the end!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-two-pointers",
+      "orderIndex": 4,
+      "title": "Two Pointers (Opposite Ends: 3Sum, Container With Most Water)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Two Pointers walk inward on sorted arrays or partitioned indices in $O(N)$ time, $O(1)$ extra space. On **Container With Most Water**, area = `min(h[L], h[R]) * (R - L)`—always move the **shorter** wall inward because moving the taller wall can ONLY shrink width while staying capped by the short wall! For **3Sum**, sort first, loop `i`, run `L`/`R`, and **skip duplicate values** on `i`, `L`, and `R`. Production pitfall: skipping duplicate checks emits duplicate triplets in 3Sum!",
+      "codeSnippet": "public int maxArea(int[] h) {\n    int l = 0, r = h.length - 1, best = 0;\n    while (l < r) {\n        best = Math.max(best, Math.min(h[l], h[r]) * (r - l));\n        if (h[l] < h[r]) l++; else r--; // Move bottleneck short pointer!\n    }\n    return best;\n}",
+      "spokenScript": "Two Pointers eliminate nested loops in O(N) time and O(1) space on sorted sequences or inward-shrinking bounds. In Container With Most Water, width strictly shrinks each step, so we greedily advance whichever wall is shorter—since the shorter line caps height, keeping it can never yield a larger area. Similarly, in 3Sum, sorting lets us fix one element and run convergent two pointers while carefully skipping duplicate values.",
+      "crossQuestions": [
+        {
+          "q": "Time & space complexity of 3Sum?",
+          "a": "$O(N^2)$ time ($N \\log N$ sort + $N$ outer $\\times$ $O(N)$ two-pointer scan), $O(1)$ auxiliary sort space (excluding output list).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Dutch National Flag (Sort 0s, 1s, 2s in 1 pass) use 3 pointers?",
+          "a": "`low` tracks boundary of 0s, `mid` scans elements swapping 0s with `low++` and 2s with `high--` (WITHOUT incrementing `mid` when swapping from `high`!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Trapping Rain Water (`O(1)` space Two Pointers)?",
+          "a": "Track `leftMax` and `rightMax` moving the smaller max inward: `water += smallerMax - height[ptr]`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-sliding-window",
+      "orderIndex": 5,
+      "title": "Sliding Window (Variable Window: Longest Substring, Min Window)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "For contiguous substrings/subarrays with monotonic constraints (max distinct chars, shortest length >= target sum, Longest Repeating Char Replacement), expand `right` to include elements; whenever the window breaks validity, shrink `left` cleanly until valid again. Because both `left` and `right` strictly advance from `0` to `N`, total iterations stay strictly **$O(N)$** (even though `while` sits inside `for`!). Production pitfall: resetting `left = 0` or scanning the window inside the loop silently degrades $O(N)$ to $O(N^2)$!",
+      "codeSnippet": "public int lengthOfLongestSubstring(String s) {\n    int[] lastSeen = new int[128]; Arrays.fill(lastSeen, -1);\n    int left = 0, best = 0;\n    for (int right = 0; right < s.length(); right++) {\n        char c = s.charAt(right);\n        if (lastSeen[c] >= left) left = lastSeen[c] + 1; // O(1) jump past duplicate!\n        lastSeen[c] = right;\n        best = Math.max(best, right - left + 1);\n    }\n    return best;\n}",
+      "spokenScript": "Whenever a problem asks for the longest or shortest contiguous subarray satisfying a monotonic window invariant, Sliding Window runs in clean O(N) time. A right pointer expands the window and tracks character frequencies or sums, while a left pointer shrinks only as far as needed to restore validity. Even when a while loop sits inside the for loop, each pointer moves across the array at most once, keeping total time strictly linear.",
+      "crossQuestions": [
+        {
+          "q": "Why write `if (lastSeen[c] >= left) left = lastSeen[c] + 1` instead of `left = lastSeen[c] + 1` directly?",
+          "a": "Because an older duplicate seen BEFORE current `left` (`lastSeen[c] < left`) is already outside our active window—moving `left` backwards would corrupt validity!",
+          "aHinglish": ""
+        },
+        {
+          "q": "When to use Fixed Window vs Variable Window?",
+          "a": "Fixed Window (`right - left + 1 == k`) solves max sum of size K / permutation-in-string; Variable Window solves Longest/Shortest with constraint.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Minimum Window Substring track completeness in $O(1)$ per step?",
+          "a": "Maintain a `formed` counter matching distinct required characters rather than re-comparing two 128-int arrays on every shift.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-kadane-greedy",
+      "orderIndex": 6,
+      "title": "Kadane's Algorithm & Greedy Intervals (Merge Intervals, Meeting Rooms)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "**Kadane's Algorithm** finds maximum subarray sum in $O(N)$ time, $O(1)$ space: at each element `x`, either extend the current running subarray (`curr + x`) or restart fresh at `x` (`curr = Math.max(x, curr + x)`). Notice initializing `best = nums[0]` (NOT `0`!) handles all-negative arrays like `[-5, -2]` cleanly! For **Intervals**, always sort by **`start`** (`Merge Intervals`) or **`end`** (`Activity Selection / Non-Overlapping`). Production pitfall: initializing `maxSum = 0` returns wrong `0` on `[-3, -1]`!",
+      "codeSnippet": "public int maxSubArray(int[] nums) {\n    int curr = nums[0], best = nums[0]; // Never initialize to 0 on all-negative inputs!\n    for (int i = 1; i < nums.length; i++) {\n        curr = Math.max(nums[i], curr + nums[i]);\n        best = Math.max(best, curr);\n    }\n    return best;\n}",
+      "spokenScript": "Kadane's Algorithm solves Maximum Subarray Sum in O(N) time and O(1) space: at every index, any negative prefix sum only drags future elements down, so we pick the max of starting fresh at nums[i] or extending curr + nums[i]. Crucial edge case: always initialize both curr and best to nums[0] rather than zero so all-negative arrays still return the largest single element.",
+      "crossQuestions": [
+        {
+          "q": "How do you handle Maximum Sum Circular Subarray?",
+          "a": "Answer is `max(normalKadane, totalSum - minSubarrayKadane)`—handling the all-negative case where `max < 0`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Minimum Meeting Rooms Required (Intervals)?",
+          "a": "Sort by `start` and maintain a Min-Heap of meeting `end` times: if earliest ending finishes before next starts (`heap.peek() <= start`), reuse room (`heap.poll()`); else allocate new room (`heap.size()`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Sort by `start` vs `end` for Non-Overlapping Intervals (minimum removals)?",
+          "a": "Sort by `end` ascending and greedily keep the interval finishing earliest to leave maximum remaining timeline!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-stack-monotonic",
+      "orderIndex": 7,
+      "title": "Stack & Monotonic Stack (Valid Parentheses, Next Greater, Daily Temps)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Always use **`ArrayDeque<Integer>`** instead of legacy synchronized `Stack` class! Beyond LIFO bracket matching and MinStack (store `(val, minSoFar)` pairs), a **Monotonic Stack** preserves elements in strictly increasing or decreasing order—solving **\"Next Greater Element\"** / **\"Daily Temperatures\"** / **\"Largest Rectangle in Histogram\"** in **$O(N)$** time (each index pushes once & pops at most once!). Production pitfall: forgetting to clear leftover stack indices or accessing `peek()` without `!stack.isEmpty()` check crashes with `NoSuchElementException`.",
+      "codeSnippet": "public int[] dailyTemperatures(int[] t) {\n    int[] ans = new int[t.length];\n    Deque<Integer> stack = new ArrayDeque<>(); // Decreasing monotonic stack of indices\n    for (int i = 0; i < t.length; i++) {\n        while (!stack.isEmpty() && t[i] > t[stack.peek()]) {\n            int prev = stack.pop();\n            ans[prev] = i - prev;\n        }\n        stack.push(i);\n    }\n    return ans;\n}",
+      "spokenScript": "For LIFO matching and expression parsing, I use ArrayDeque rather than Java's legacy synchronized Stack. Whenever a problem asks for the next warmer day or next greater element across an array, a Monotonic Stack turns brute-force O(N^2) scans into linear O(N) time: we push indices onto a decreasing stack and pop every earlier colder index the moment a warmer element resolves it.",
+      "crossQuestions": [
+        {
+          "q": "Why is `ArrayDeque` faster than `java.util.Stack`?",
+          "a": "`Stack` extends synchronized `Vector`, paying monitor lock overhead on every single `push`/`pop` call.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does `MinStack` return `getMin()` in $O(1)$ time?",
+          "a": "Store pairs `(value, currentMin)` on each node (or push onto a second `minStack` whenever `val <= minStack.peek()`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `Monotonic Increasing Stack` used for?",
+          "a": "Finding Next/Previous Smaller Element—the exact core needed for Largest Rectangle in Histogram!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-binary-search-answer",
+      "orderIndex": 8,
+      "title": "Binary Search & \"Binary Search on Answer\" (Rotated Array, Koko Bananas)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Standard Binary Search narrows $O(log N)$ on sorted/rotated arrays (check WHICH half `nums[l] <= nums[mid]` is sorted first!). **Binary Search on Answer** works whenever a feasibility check `canFinish(capacity)` turns monotonically `false..false..true..true` over a numeric answer range `[minCap, maxCap]` (Koko Eating Bananas, Ship Packages Within D Days, Allocate Pages) in $O(N log(\text{Range}))$! Production pitfall: **`(low + high) / 2` overflows `int` cleanly past $2^{30}$**—ALWAYS write `int mid = low + (high - low) / 2;`!",
+      "codeSnippet": "int l = 0, r = nums.length - 1;\nwhile (l <= r) {\n    int mid = l + (r - l) / 2; // Prevents int overflow!\n    if (nums[mid] == target) return mid;\n    if (nums[l] <= nums[mid]) { // Left half sorted!\n        if (target >= nums[l] && target < nums[mid]) r = mid - 1; else l = mid + 1;\n    } else {\n        if (target > nums[mid] && target <= nums[r]) l = mid + 1; else r = mid - 1;\n    }\n}",
+      "spokenScript": "Binary Search shrinks sorted search spaces in O(log N)—always computing mid as low plus (high minus low) over 2 to avoid integer overflow. Even more powerful in interviews is Binary Search on Answer: when asked to minimize capacity or eating speed subject to a monotonic feasibility test, I binary-search directly across possible answer values and validate each midpoint in O(N), giving clean O(N log Range) performance.",
+      "crossQuestions": [
+        {
+          "q": "When searching **First Occurrence** (lower bound), why NOT return immediately when `nums[mid] == target`?",
+          "a": "Record `ans = mid`, then keep searching LEFT (`r = mid - 1`) to see if an earlier index matches.",
+          "aHinglish": ""
+        },
+        {
+          "q": "In Rotated Sorted Array **with duplicates**, what breaks `nums[l] <= nums[mid]`?",
+          "a": "When `nums[l] == nums[mid] == nums[r]`, you can't tell which half is sorted—just shrink `l++; r--;` (worst case $O(N)$).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you find Peak Element in an unsorted array in $O(log N)$?",
+          "a": "Compare `nums[mid]` with `nums[mid+1]`: if rising (`nums[mid] < nums[mid+1]`), a peak MUST exist right (`l = mid + 1`); else left (`r = mid`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-linkedlist-patterns",
+      "orderIndex": 9,
+      "title": "LinkedList Mastery: In-Place Reversal, Floyd Cycle & Merge Lists",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Three must-know $O(1)$-space pointer patterns: (1) **In-place Reversal** (`prev = null, curr = head`, save `next`, flip `curr.next = prev`); (2) **Fast/Slow Pointers (Floyd's Tortoise & Hare)** (`slow += 1, fast += 2`) finds midpoint cleanly and detects cycles (`slow == fast`, then reset one pointer to `head` moving 1 step each to meet at cycle start!); (3) **Dummy Head (`new ListNode(0)`)** eliminates null-head edge cases when merging/deleting nodes! Production pitfall: losing reference to `curr.next` BEFORE saving `ListNode next = curr.next` breaks the list irreparably.",
+      "codeSnippet": "ListNode dummy = new ListNode(0), tail = dummy;\nwhile (l1 != null && l2 != null) {\n    if (l1.val <= l2.val) { tail.next = l1; l1 = l1.next; }\n    else { tail.next = l2; l2 = l2.next; }\n    tail = tail.next;\n}\ntail.next = (l1 != null) ? l1 : l2;\nreturn dummy.next;",
+      "spokenScript": "Nearly all LinkedList interview problems solve cleanly in O(1) space using three core moves: a Dummy Head node to skip brittle null-head special cases when merging or removing nodes, the 3-pointer prev-curr-next pattern for in-place reversal, and Floyd's Fast-and-Slow pointers to find exact midpoints or detect cycles mathematically without a HashSet.",
+      "crossQuestions": [
+        {
+          "q": "How do you find the EXACT node where a cycle starts after `slow == fast` meets?",
+          "a": "Reset `slow = head`, advance BOTH `slow` and `fast` by 1 step until they collide again—that intersection is guaranteed to be the cycle entry!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you remove the Nth node from the end in ONE pass?",
+          "a": "Move `fast` N steps ahead from `dummy`, then move `slow` and `fast` together until `fast.next == null`; `slow.next = slow.next.next`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you check Palindrome Linked List in $O(1)$ extra space?",
+          "a": "Find middle with Fast/Slow -> reverse second half in place -> compare both halves -> (optionally restore).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-trees-bfs-dfs",
+      "orderIndex": 10,
+      "title": "Binary Trees: DFS (Pre/In/Post), BFS Level-Order & Bottom-Up Recursion",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Think recursively: ask *\"What do I need from my left and right subtrees, and what do I return upward?\"* (**Depth, Diameter, Balanced Check, Max Path Sum** compute bottom-up in single $O(N)$ DFS!). Use **BFS (`Queue`)** level-by-level (`int size = q.size()`) for Level Order Traversal, Right Side View, and Min Depth. Production pitfall: testing `isBalanced()` by calling `height(left)` + `height(right)` inside every node degrades to $O(N^2)$—return `-1` sentinel from a single bottom-up DFS for $O(N)$!",
+      "codeSnippet": "// Single O(N) bottom-up DFS computing Tree Diameter cleanly:\nint diameter = 0;\nint height(TreeNode root) {\n    if (root == null) return 0;\n    int l = height(root.left), r = height(root.right);\n    diameter = Math.max(diameter, l + r); // Longest path through this node!\n    return 1 + Math.max(l, r);\n}",
+      "spokenScript": "Tree problems simplify dramatically when you frame DFS bottom-up: compute left and right subtree values once, update a global invariant like diameter at the current node, and return height upward in a single O(N) pass rather than calling height repeatedly in O(N^2). When problems ask for level-by-level views or shortest depth, I switch to Queue-based BFS snapshotting queue size at each level.",
+      "crossQuestions": [
+        {
+          "q": "Which DFS order yields sorted values on a Binary Search Tree (BST)?",
+          "a": "Inorder Traversal (`Left -> Node -> Right`) produces strictly ascending order!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `Queue` BFS snapshot `int levelSize = q.size()` before looping?",
+          "a": "Because enqueuing children grows `q.size()` continuously—snapshotting isolates each exact tree depth cleanly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Height of Tree and Diameter of Tree?",
+          "a": "Height counts max nodes/edges from root to leaf; Diameter is longest path between ANY two nodes (which might NOT pass through root!).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-bst-lca",
+      "orderIndex": 11,
+      "title": "BST Validation (Range Bounds Trap) & Lowest Common Ancestor (LCA)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "**TRAP in Validate BST:** Checking only `left.val < root.val && right.val > root.val` FAILS on `[5, 1, 6, null, null, 3, 7]` (`3` sits in right subtree of `5`!)! Every node MUST satisfy `(minBound < node.val < maxBound)` propagated downward (`Long.MIN_VALUE`, `Long.MAX_VALUE` avoiding `Integer.MIN_VALUE` edge cases!). For **LCA in general Binary Tree**, recurse left/right: if both non-null -> current node IS LCA; otherwise return non-null side! Production pitfall: using `int` bounds breaks when node value equals `Integer.MIN_VALUE` or `MAX_VALUE`!",
+      "codeSnippet": "boolean isValidBST(TreeNode node, long min, long max) {\n    if (node == null) return true;\n    if (node.val <= min || node.val >= max) return false;\n    return isValidBST(node.left, min, node.val)\n        && isValidBST(node.right, node.val, max);\n}",
+      "spokenScript": "A classic BST trap is checking only immediate child comparisons, which misses grandchildren violating ancestor bounds. Passing tight min and max long bounds downward verifies the global BST invariant in O(N) time while handling Integer.MIN_VALUE and MAX_VALUE cleanly. For Lowest Common Ancestor, in a BST we simply steer left or right using values in O(H), whereas in a general binary tree we bubble non-null target matches upward via post-order DFS.",
+      "crossQuestions": [
+        {
+          "q": "How do you find Kth Smallest Element in a BST cleanly?",
+          "a": "Iterative or early-stopping Inorder Traversal counting up to `k` in $O(H + k)$ without scanning the whole tree.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why is LCA in a BST $O(H)$ instead of $O(N)$?",
+          "a": "Whenever `p` and `q` are both smaller go left; both larger go right; the split point IS the LCA!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Time complexity of searching a skewed unbalanced BST?",
+          "a": "$O(N)$—why real DBs/TreeMaps use balanced Red-Black or B+ Trees guaranteeing $O(\\log N)$.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-heaps-topk",
+      "orderIndex": 12,
+      "title": "Heaps / PriorityQueue (Top-K Elements & Merge K Sorted Lists)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "To find **K Largest** elements without sorting $N$ items ($O(N log N)$), maintain a **Min-Heap of size K**! Push each element; whenever `pq.size() > K`, `pq.poll()` ejects the smallest—leaving the K largest inside in **$O(N log K)$** time and $O(K)$ space! Same pattern merges K sorted lists ($O(N log K)$) or maintains **Running Median** using two balanced heaps (Max-Heap for smaller half + Min-Heap for larger half). Production pitfall: Java `PriorityQueue` defaults to **Min-Heap**—and `(a, b) -> b - a` can overflow integers; use `Comparator.reverseOrder()` for Max-Heap!",
+      "codeSnippet": "// Kth Largest Element in O(N log K): Use MIN-HEAP keeping top K!\nPriorityQueue<Integer> minHeap = new PriorityQueue<>();\nfor (int num : nums) {\n    minHeap.offer(num);\n    if (minHeap.size() > k) minHeap.poll();\n}\nreturn minHeap.peek();",
+      "spokenScript": "Whenever an interview asks for Top-K frequent items, Kth largest element, or merging K sorted streams, I avoid full O(N log N) sorting and use a bounded PriorityQueue of size K, dropping complexity to O(N log K) time and O(K) space. Counter-intuitively, finding K largest uses a Min-Heap so the weakest member sits at the root ready to evict whenever size exceeds K—using Comparator.reverseOrder safely whenever a Max-Heap is needed.",
+      "crossQuestions": [
+        {
+          "q": "What is Heapify (`new PriorityQueue<>(collection)`) complexity?",
+          "a": "$O(N)$ linear time (Floyd's bottom-up heap construction), faster than $O(N \\log N)$ individual inserts!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Top K Frequent Elements in $O(N)$ (even faster than Heap)?",
+          "a": "Bucket Sort! Store frequency counts in `List<Integer>[nums.length + 1]` buckets indexed by frequency and scan backward.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `PriorityQueue.iterator()` guarantee about element order?",
+          "a": "NOTHING! Iterating a PriorityQueue prints arbitrary heap array order—you MUST call `poll()` repeatedly to extract sorted order.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-graphs-bfs-topo",
+      "orderIndex": 13,
+      "title": "Graphs: BFS/DFS Grid Traversal & Topological Sort (Kahn's Algorithm)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Represent sparse graphs with **Adjacency Lists (`List<List<Integer>>`)**. Use **BFS** for unweighted **Shortest Path** (Rotting Oranges, Word Ladder—mark `visited` right WHEN ENQUEUING to prevent duplicate queue explosions!). Use **DFS** for Connected Components / Number of Islands. Use **Kahn's BFS Topological Sort** (track `inDegree[]`, enqueue `0`-indegree nodes, decrement neighbor indegrees on pop) for dependency scheduling (Course Schedule I/II)—if `processed < numNodes`, a **Cycle** exists! Production pitfall: marking `visited` on `poll()` instead of `offer()` enqueues the same grid cell exponentially many times causing Memory Limit Exceeded!",
+      "codeSnippet": "// Course Schedule (Kahn's BFS Topological Sort + Cycle Detection):\nQueue<Integer> q = new ArrayDeque<>();\nfor (int i = 0; i < n; i++) if (indegree[i] == 0) q.offer(i);\nint done = 0;\nwhile (!q.isEmpty()) {\n    int u = q.poll(); done++;\n    for (int v : adj.get(u)) if (--indegree[v] == 0) q.offer(v);\n}\nreturn done == n; // True iff DAG has ZERO cycles!",
+      "spokenScript": "For graph and matrix problems, I default to adjacency lists and Queue BFS whenever finding shortest paths in unweighted steps, remembering to mark nodes visited at enqueue time rather than pop time so neighbors aren't duplicated exponentially. For build dependencies or task prerequisites like Course Schedule, Kahn's BFS Topological Sort tracks node in-degrees—processing zero-dependency nodes cleanly and detecting cycles whenever fewer than N total nodes get processed.",
+      "crossQuestions": [
+        {
+          "q": "When do you switch from BFS to **Dijkstra's Algorithm**?",
+          "a": "When edges carry **non-negative weights** (use Min-Heap `(dist, node)`); if negative weights exist, use Bellman-Ford.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Cycle detection in **Undirected** Graph vs **Directed** Graph?",
+          "a": "Undirected checks `neighbor != parent` (or Union-Find DSU); Directed DFS tracks 3 states (`UNVISITED`, `VISITING` in current path, `VISITED`)—hitting `VISITING` means a cycle!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Disjoint Set Union (Union-Find) complexity with Path Compression + Union by Rank?",
+          "a": "Nearly $O(1)$ per operation ($O(\\alpha(N))$ inverse Ackermann)—great for dynamic network connectivity & Kruskal MST.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-backtracking",
+      "orderIndex": 14,
+      "title": "Backtracking Pattern (Subsets, Permutations & Combination Sum)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Backtracking explores all valid combinations via a 3-step decision tree: **Choose** (`path.add(x)`) -> **Explore** (`dfs(nextIdx)`) -> **Un-choose** (`path.remove(path.size() - 1)`). Always copy `new ArrayList<>(path)` into `result` at base cases! **Combinations/Subsets** advance `i + 1` (or `i` if elements reuse); **Permutations** iterate `0..n-1` with `boolean[] used`. For duplicates, sort input first and skip `if (i > start && nums[i] == nums[i - 1]) continue;`. Production pitfall: `res.add(path)` without `new ArrayList<>(path)` leaves `res` full of empty `[]` lists after backtracking pops everything!",
+      "codeSnippet": "void dfs(int start, int[] nums, List<Integer> path, List<List<Integer>> res) {\n    res.add(new ArrayList<>(path)); // Copy snapshot, NEVER raw mutable path ref!\n    for (int i = start; i < nums.length; i++) {\n        if (i > start && nums[i] == nums[i - 1]) continue; // Skip duplicate branch!\n        path.add(nums[i]);\n        dfs(i + 1, nums, path, res);\n        path.remove(path.size() - 1); // Backtrack cleanly!\n    }\n}",
+      "spokenScript": "Backtracking systematically searches constrained decision trees through Choose, Recurse, and Undo. I pass a single mutable path list down the recursion stack, appending a fresh ArrayList snapshot whenever hitting a valid base case and popping the last item right after the recursive call returns. On inputs with duplicate numbers, sorting first and skipping identical adjacent elements at the same tree depth prunes duplicate outputs cleanly.",
+      "crossQuestions": [
+        {
+          "q": "Why does duplicate pruning in Subsets II check `i > start && nums[i] == nums[i - 1]` instead of `i > 0`?",
+          "a": "Checking `i > start` allows picking duplicate numbers at *deeper* levels (`[1, 2, 2]`) while skipping choosing the same duplicate value twice at the *same* recursion level!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Time complexity of Subsets vs Permutations?",
+          "a": "Subsets generates $2^N$ leaves $\\times$ $O(N)$ copy = $O(N \\cdot 2^N)$; Permutations = $O(N \\cdot N!)$.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does N-Queens prune conflict checks in $O(1)$?",
+          "a": "Maintain boolean/Set flags for `cols[c]`, `diag1[r - c + n]`, and `diag2[r + c]` instead of scanning board diagonals.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "dsa-dp-fundamentals",
+      "orderIndex": 15,
+      "title": "Dynamic Programming: Top-Down Memoization vs Bottom-Up Tabulation",
+      "priority": "Must-Know",
+      "difficulty": "Advanced",
+      "roundType": "Coding",
+      "concept": "Use DP when problems show **Overlapping Subproblems** + **Optimal Substructure** (Climbing Stairs, House Robber, Coin Change, 0/1 Knapsack, LCS). Start by defining the recurrence state `dp[i]` clearly! **Top-Down (Memoization)** writes natural recursion + `memo[]` cache; **Bottom-Up (Tabulation)** fills `dp[]` iteratively from base cases—eliminating recursion stack overhead and often compressing 2D `O(N*W)` space down to 1D `O(W)`! Production pitfall: confusing **0/1 Knapsack** (loop capacity **backward** `w = W..weight` in 1D so items aren't reused twice) vs **Unbounded Knapsack / Coin Change** (loop capacity **forward** `w = coin..amount`)!",
+      "codeSnippet": "// Coin Change (Minimum coins for amount -> $O(amount * coins)$ time, $O(amount)$ space):\nint[] dp = new int[amount + 1];\nArrays.fill(dp, amount + 1);\ndp[0] = 0;\nfor (int coin : coins)\n    for (int a = coin; a <= amount; a++)\n        dp[a] = Math.min(dp[a], 1 + dp[a - coin]);\nreturn dp[amount] > amount ? -1 : dp[amount];",
+      "spokenScript": "Dynamic Programming optimizes exponential recursion whenever problems exhibit overlapping subproblems and optimal substructure. I start by expressing the exact state meaning and base cases, verify with top-down memoization, and convert to bottom-up iterative tabulation when optimizing memory or avoiding call-stack limits—for instance rolling House Robber down to two O(1) variables or Coin Change into a 1D array.",
+      "crossQuestions": [
+        {
+          "q": "In 1D space-optimized **0/1 Knapsack**, why loop target weight `w` **backward** from `W` down to `wt[i]`?",
+          "a": "Looping backward reads `dp[w - wt]` from the *previous* item row, guaranteeing each item is used at most once instead of infinitely!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Coin Change 1 (min coins) and Coin Change 2 (count combinations)?",
+          "a": "Putting `for (coin : coins)` on the OUTSIDE loop counts unique *combinations* (`1+2 == 2+1`); putting `for (amount)` outside counts *permutations*!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Longest Common Subsequence (LCS) vs Longest Common Substring?",
+          "a": "In LCS, mismatch takes `max(dp[i-1][j], dp[i][j-1])`; in Substring (contiguous), mismatch resets `dp[i][j] = 0`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "dsap-1",
+      "title": "Two Sum & Group Anagrams (Hashing)",
+      "difficulty": "Easy",
+      "prompt": "Given `String[] strs`, group all anagrams together cleanly in $O(N \\cdot K)$ time without sorting each string.",
+      "hint": "Build a 26-char frequency signature string (`#a2#b0...` or `new String(char[26])`) as HashMap key.",
+      "solution": "Map<String, List<String>> groups = new HashMap<>();\nfor (String s : strs) {\n    char[] count = new char[26];\n    for (char c : s.toCharArray()) count[c - 'a']++;\n    groups.computeIfAbsent(new String(count), k -> new ArrayList<>()).add(s);\n}\nreturn new ArrayList<>(groups.values());"
+    },
+    {
+      "id": "dsap-2",
+      "title": "Subarray Sum Equals K (Negative Numbers Included)",
+      "difficulty": "Medium",
+      "prompt": "Count total contiguous subarrays whose sum equals `k` given `nums` containing positive, zero, and negative values.",
+      "hint": "Maintain running `prefixSum` and `Map<Integer, Integer> seen` seeded with `(0, 1)`. Add `seen.getOrDefault(sum - k, 0)`.",
+      "solution": "Map<Integer, Integer> map = new HashMap<>();\nmap.put(0, 1);\nint sum = 0, count = 0;\nfor (int x : nums) {\n    sum += x;\n    count += map.getOrDefault(sum - k, 0);\n    map.merge(sum, 1, Integer::sum);\n}\nreturn count;"
+    },
+    {
+      "id": "dsap-3",
+      "title": "3Sum Unique Triplets (Sorted Two Pointers)",
+      "difficulty": "Medium",
+      "prompt": "Return all unique `[a, b, c]` triplets summing to `0` without duplicate triplets in output.",
+      "hint": "Sort `nums`; skip duplicate `i > 0 && nums[i] == nums[i-1]`, run `l < r` and advance past duplicate `nums[l]`/`nums[r]`.",
+      "solution": "Arrays.sort(nums);\nList<List<Integer>> res = new ArrayList<>();\nfor (int i = 0; i < nums.length - 2; i++) {\n    if (i > 0 && nums[i] == nums[i - 1]) continue;\n    int l = i + 1, r = nums.length - 1;\n    while (l < r) {\n        int s = nums[i] + nums[l] + nums[r];\n        if (s == 0) {\n            res.add(List.of(nums[i], nums[l++], nums[r--]));\n            while (l < r && nums[l] == nums[l - 1]) l++;\n            while (l < r && nums[r] == nums[r + 1]) r--;\n        } else if (s < 0) l++; else r--;\n    }\n}\nreturn res;"
+    },
+    {
+      "id": "dsap-4",
+      "title": "Merge Overlapping Intervals",
+      "difficulty": "Medium",
+      "prompt": "Given `int[][] intervals`, merge all overlapping intervals and return non-overlapping sorted intervals.",
+      "hint": "Sort by `start` (`a[0] - b[0]`), then extend `last[1] = Math.max(last[1], curr[1])` whenever `curr[0] <= last[1]`.",
+      "solution": "Arrays.sort(intervals, Comparator.comparingInt(a -> a[0]));\nList<int[]> merged = new ArrayList<>();\nfor (int[] iv : intervals) {\n    if (merged.isEmpty() || merged.get(merged.size() - 1)[1] < iv[0]) {\n        merged.add(iv);\n    } else {\n        merged.get(merged.size() - 1)[1] = Math.max(merged.get(merged.size() - 1)[1], iv[1]);\n    }\n}\nreturn merged.toArray(new int[0][]);"
+    },
+    {
+      "id": "dsap-5",
+      "title": "Valid Parentheses & Next Greater Element (Stack / ArrayDeque)",
+      "difficulty": "Easy",
+      "prompt": "Check if a bracket string `()[]{}` is balanced in $O(N)$ using `ArrayDeque`.",
+      "hint": "Push expected CLOSING bracket onto `ArrayDeque` when seeing an opener, then verify `pop() == c` on closers!",
+      "solution": "Deque<Character> st = new ArrayDeque<>();\nfor (char c : s.toCharArray()) {\n    if (c == '(') st.push(')');\n    else if (c == '[') st.push(']');\n    else if (c == '{') st.push('}');\n    else if (st.isEmpty() || st.pop() != c) return false;\n}\nreturn st.isEmpty();"
+    },
+    {
+      "id": "dsap-6",
+      "title": "Koko Eating Bananas (Binary Search on Answer)",
+      "difficulty": "Medium",
+      "prompt": "Find minimum integer eating speed `k` so Koko finishes all `piles` within `h` hours (`hours += (p + k - 1) / k`).",
+      "hint": "Binary search `low = 1, high = max(piles)` verifying total ceiling hours `<= h`.",
+      "solution": "int l = 1, r = Arrays.stream(piles).max().orElse(1);\nwhile (l < r) {\n    int mid = l + (r - l) / 2;\n    long hours = 0;\n    for (int p : piles) hours += (p + mid - 1L) / mid;\n    if (hours <= h) r = mid; else l = mid + 1;\n}\nreturn l;"
+    },
+    {
+      "id": "dsap-7",
+      "title": "Reverse LinkedList & Detect Cycle Entry",
+      "difficulty": "Easy",
+      "prompt": "Reverse a singly LinkedList in-place in $O(N)$ time, $O(1)$ space.",
+      "hint": "Track `prev = null`, `curr = head`, save `next = curr.next`, flip `curr.next = prev`.",
+      "solution": "ListNode prev = null, curr = head;\nwhile (curr != null) {\n    ListNode next = curr.next;\n    curr.next = prev;\n    prev = curr;\n    curr = next;\n}\nreturn prev;"
+    },
+    {
+      "id": "dsap-8",
+      "title": "Binary Tree Level Order Traversal (BFS)",
+      "difficulty": "Medium",
+      "prompt": "Return `List<List<Integer>>` grouping tree node values level by level.",
+      "hint": "Snapshot `int sz = q.size()` at top of each while iteration.",
+      "solution": "List<List<Integer>> out = new ArrayList<>();\nif (root == null) return out;\nQueue<TreeNode> q = new ArrayDeque<>();\nq.offer(root);\nwhile (!q.isEmpty()) {\n    int sz = q.size();\n    List<Integer> lvl = new ArrayList<>(sz);\n    for (int i = 0; i < sz; i++) {\n        TreeNode n = q.poll(); lvl.add(n.val);\n        if (n.left != null) q.offer(n.left);\n        if (n.right != null) q.offer(n.right);\n    }\n    out.add(lvl);\n}\nreturn out;"
+    },
+    {
+      "id": "dsap-9",
+      "title": "Top K Frequent Elements (Min-Heap / Bucket Sort)",
+      "difficulty": "Medium",
+      "prompt": "Given `int[] nums` and `k`, return the `k` most frequent elements faster than $O(N \\log N)$.",
+      "hint": "Count frequencies in HashMap, then maintain Min-Heap of size `k` ordered by frequency.",
+      "solution": "Map<Integer, Integer> freq = new HashMap<>();\nfor (int x : nums) freq.merge(x, 1, Integer::sum);\nPriorityQueue<Integer> pq = new PriorityQueue<>(Comparator.comparingInt(freq::get));\nfor (int key : freq.keySet()) {\n    pq.offer(key);\n    if (pq.size() > k) pq.poll();\n}\nreturn pq.stream().mapToInt(Integer::intValue).toArray();"
+    },
+    {
+      "id": "dsap-10",
+      "title": "Course Schedule Cycle Check (Kahn's Topological Sort) & House Robber DP",
+      "difficulty": "Medium",
+      "prompt": "Solve House Robber: find max sum from non-adjacent elements in `int[] nums` in $O(1)$ extra space.",
+      "hint": "Track `prev2` and `prev1`: `curr = Math.max(prev1, prev2 + x)`.",
+      "solution": "int prev2 = 0, prev1 = 0;\nfor (int x : nums) {\n    int curr = Math.max(prev1, prev2 + x);\n    prev2 = prev1;\n    prev1 = curr;\n}\nreturn prev1;"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "dsaq-1",
+      "question": "Why does Sliding Window fail on \"Subarray Sum Equals K\" when negative integers exist?",
+      "options": [
+        "HashMap rejects negative keys",
+        "Shrinking/expanding the window is no longer monotonic so valid windows get skipped",
+        "Negative numbers cause stack overflow",
+        "Arrays must be sorted alphabetically"
+      ],
+      "correctAnswer": "Shrinking/expanding the window is no longer monotonic so valid windows get skipped",
+      "explanation": "Use Prefix Sum + HashMap (seeded with `(0, 1)`) whenever negative elements exist."
+    },
+    {
+      "id": "dsaq-2",
+      "question": "When `N <= 10^5` in a coding test, which Big-O complexity is guaranteed to TLE?",
+      "options": [
+        "$O(N)$",
+        "$O(N \\log N)$",
+        "$O(N^2)$ (~10^10 operations)",
+        "$O(\\log N)$"
+      ],
+      "correctAnswer": "$O(N^2)$ (~10^10 operations)",
+      "explanation": "Typical judge budget is ~$10^8$ ops/sec; $10^{10}$ exceeds time limits."
+    },
+    {
+      "id": "dsaq-3",
+      "question": "Why write `int mid = l + (r - l) / 2` instead of `(l + r) / 2`?",
+      "options": [
+        "It runs faster on 64-bit CPUs",
+        "It prevents signed 32-bit integer overflow when `l + r > Integer.MAX_VALUE`",
+        "It sorts unsorted arrays automatically",
+        "Java forbids `(l + r) / 2`"
+      ],
+      "correctAnswer": "It prevents signed 32-bit integer overflow when `l + r > Integer.MAX_VALUE`",
+      "explanation": "Overflowing negative `mid` causes `ArrayIndexOutOfBoundsException`."
+    },
+    {
+      "id": "dsaq-4",
+      "question": "To find the **K Largest** elements in a stream of 1M numbers in $O(N \\log K)$, which heap do you maintain?",
+      "options": [
+        "Max-Heap of size N",
+        "Min-Heap of size K (evicting root whenever size > K)",
+        "Sorted LinkedList",
+        "Stack of size K"
+      ],
+      "correctAnswer": "Min-Heap of size K (evicting root whenever size > K)",
+      "explanation": "Keeping the smallest of the top K at the root lets you compare and evict in $O(\\log K)$."
+    },
+    {
+      "id": "dsaq-5",
+      "question": "What is the time complexity of Monotonic Stack solutions like Daily Temperatures?",
+      "options": [
+        "$O(N^2)$",
+        "$O(N \\log N)$",
+        "$O(N)$ — each element is pushed once and popped at most once",
+        "$O(1)$"
+      ],
+      "correctAnswer": "$O(N)$ — each element is pushed once and popped at most once",
+      "explanation": "Amortized inner while pops total at most $N$ operations across the entire pass."
+    },
+    {
+      "id": "dsaq-6",
+      "question": "Why does `left.val < root.val && right.val > root.val` FAIL as a BST validator?",
+      "options": [
+        "It ignores leaf nodes",
+        "It only checks immediate children and misses deeper descendants violating ancestor min/max bounds",
+        "BST allows equal values on both sides",
+        "Recursion uses BFS instead"
+      ],
+      "correctAnswer": "It only checks immediate children and misses deeper descendants violating ancestor min/max bounds",
+      "explanation": "Always pass `(minBound, maxBound)` limits down recursive checks."
+    },
+    {
+      "id": "dsaq-7",
+      "question": "In Floyd's Cycle Detection, after `slow == fast` meet inside a cycle, how do you find the cycle entry node?",
+      "options": [
+        "Return `fast.next` immediately",
+        "Reset `slow = head`, then advance both `slow` and `fast` 1 step at a time until they collide",
+        "Reverse the list",
+        "Sort node values"
+      ],
+      "correctAnswer": "Reset `slow = head`, then advance both `slow` and `fast` 1 step at a time until they collide",
+      "explanation": "Distance from head to cycle start equals remaining distance around the cycle to the entry node."
+    },
+    {
+      "id": "dsaq-8",
+      "question": "In Grid/Graph BFS Shortest Path, why mark `visited[nr][nc] = true` right when ENQUEUING instead of when dequeuing?",
+      "options": [
+        "Queue throws errors otherwise",
+        "Wait until dequeue allows multiple neighbors to enqueue the exact same cell repeatedly, blowing up memory/time",
+        "Dequeuing skips visited checks",
+        "DFS needs enqueue marking"
+      ],
+      "correctAnswer": "Wait until dequeue allows multiple neighbors to enqueue the exact same cell repeatedly, blowing up memory/time",
+      "explanation": "Always mark visited at `offer()` time in BFS!"
+    },
+    {
+      "id": "dsaq-9",
+      "question": "How does Kahn's Topological Sort detect a cycle in a directed graph of N nodes?",
+      "options": [
+        "Queue becomes infinitely big",
+        "Nodes inside a cycle never drop to `inDegree == 0`, so fewer than N nodes are popped/processed",
+        "It returns negative numbers",
+        "Heap throws ClassCastException"
+      ],
+      "correctAnswer": "Nodes inside a cycle never drop to `inDegree == 0`, so fewer than N nodes are popped/processed",
+      "explanation": "A valid Topological Ordering exists if and only if processed count equals total vertices N."
+    },
+    {
+      "id": "dsaq-10",
+      "question": "What classic Backtracking bug leaves `result` containing only empty `[]` lists?",
+      "options": [
+        "Using `ArrayList` instead of `LinkedList`",
+        "Adding the mutable `path` reference (`res.add(path)`) instead of a copy (`res.add(new ArrayList<>(path))`)",
+        "Sorting the input array",
+        "Starting index at 0"
+      ],
+      "correctAnswer": "Adding the mutable `path` reference (`res.add(path)`) instead of a copy (`res.add(new ArrayList<>(path))`)",
+      "explanation": "Backtracking pops elements back out of `path`, emptying every stored reference unless copied."
+    },
+    {
+      "id": "dsaq-11",
+      "question": "In 1D space-optimized 0/1 Knapsack (`dp[w]`), which direction MUST the capacity loop `w` run?",
+      "options": [
+        "Forward (`0` -> `W`)",
+        "Backward (`W` down to `weight[i]`) so items aren't reused multiple times",
+        "Random order",
+        "Only even capacities"
+      ],
+      "correctAnswer": "Backward (`W` down to `weight[i]`) so items aren't reused multiple times",
+      "explanation": "Forward iteration creates Unbounded Knapsack (reusing same item infinitely); backward preserves 0/1 semantics."
+    },
+    {
+      "id": "dsaq-12",
+      "question": "What initializes Kadane's Maximum Subarray Sum safely for `nums = [-5, -1, -8]`?",
+      "options": [
+        "curr = 0, best = 0",
+        "curr = nums[0], best = nums[0]",
+        "curr = Integer.MAX_VALUE",
+        "Arrays.sort(nums)"
+      ],
+      "correctAnswer": "curr = nums[0], best = nums[0]",
+      "explanation": "Initializing to 0 wrongly outputs 0 on arrays where every number is negative."
+    },
+    {
+      "id": "dsaq-13",
+      "question": "In Container With Most Water (`l`, `r`), which pointer moves inward each step?",
+      "options": [
+        "Always move the taller wall",
+        "Always move whichever wall is shorter (`h[l] < h[r] ? l++ : r--`)",
+        "Move whichever has larger index",
+        "Always move both pointers together"
+      ],
+      "correctAnswer": "Always move whichever wall is shorter (`h[l] < h[r] ? l++ : r--`)",
+      "explanation": "Area is capped by the shorter line while width shrinks—moving the taller wall can only decrease area."
+    },
+    {
+      "id": "dsaq-14",
+      "question": "Why prefer `ArrayDeque` over `java.util.Stack` in Java coding interviews?",
+      "options": [
+        "Stack has a max size of 100",
+        "Stack extends synchronized Vector with needless lock overhead per operation",
+        "ArrayDeque handles negative integers only",
+        "Stack cannot store TreeNodes"
+      ],
+      "correctAnswer": "Stack extends synchronized Vector with needless lock overhead per operation",
+      "explanation": "`ArrayDeque` is non-synchronized, contiguous-array backed, and faster for both Stack and Queue."
+    }
+  ]
+}

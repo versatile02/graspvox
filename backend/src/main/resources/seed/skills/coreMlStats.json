@@ -1,0 +1,666 @@
+{
+  "id": "core-ml-stats",
+  "slug": "core-ml-stats",
+  "name": "Core ML & Applied Statistics",
+  "paths": [
+    "ai-ml"
+  ],
+  "orderIndex": 2,
+  "description": "Data Leakage, Bias-Variance Tradeoff, L1/L2 Regularization, Linear & Logistic Regression, Decision Trees, Random Forest vs XGBoost, KNN, K-Means, Precision/Recall/F1, ROC-AUC vs PR-AUC & Cross-Validation.",
+  "topics": [
+    {
+      "id": "ml-supervised-unsupervised",
+      "orderIndex": 1,
+      "title": "Supervised vs Unsupervised vs Self-Supervised Learning & Problem Framing",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**Supervised Learning** trains on labeled `(X, y)` pairs: **Classification** (discrete categories like Fraud/Spam) or **Regression** (continuous delivery time/price). **Unsupervised Learning** discovers latent structure in unlabeled `X` (K-Means customer segmentation, PCA dimensionality reduction, Isolation Forest anomaly detection). **Self-Supervised Learning** creates pseudo-labels straight from raw data (LLMs predicting next token!). Production pitfall: jumping straight to XGBoost/LLMs before defining a simple **heuristic baseline** (predicting median or SQL rules)—always benchmark complex ML against simple baselines!",
+      "codeSnippet": "// ML Project Framing Checklist:\n// 1. Business Metric (Fraud $ saved) -> Proxy ML Metric (PR-AUC / Recall@FPR<1%)\n// 2. Simple Baseline (Dummy/Logistic) -> Complex Model (LightGBM) -> Threshold Tuning",
+      "spokenScript": "Before picking an algorithm, I frame whether the task is supervised prediction over labeled targets, unsupervised clustering or anomaly detection on unlabeled data, or self-supervised representation learning. Above all, I build a fast baseline model—like simple rules or Logistic Regression—alongside aligned business metrics first so any added complexity from tree ensembles or neural nets proves concrete lift.",
+      "crossQuestions": [
+        {
+          "q": "Classification vs Regression?",
+          "a": "Classification predicts discrete class probabilities (`spam` vs `ham`); Regression predicts continuous numerical quantities (`house_price`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does PCA help and when does it hurt interpretability?",
+          "a": "PCA compresses correlated linear features onto orthogonal principal components speeding up noisy high-dim pipelines, yet destroys human readability of individual features.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why always check a naive Baseline (e.g. `DummyClassifier`)?",
+          "a": "On a 99% negative class, predicting all-0 hits 99% accuracy effortlessly—proving accuracy alone is useless unless beating baseline PR-AUC/F1.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-leakage-splitting",
+      "orderIndex": 2,
+      "title": "Data Splitting (Train/Val/Test) & Sneaky Data Leakage Traps",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Split into **Train** (fit parameters), **Validation** (tune hyperparameters & model choice), and **Test** (untouched final lockbox evaluated strictly ONCE!). **Time-Series / Temporal Rule:** NEVER random-shuffle `train_test_split` on timestamps (`fraud` next month, `stock price` tomorrow)—future targets leak into past training! Always split chronologically by time! Also watch **Target Leakage** (e.g., training loan-default classifier using `late_fee_charged` which only exists AFTER default!) and **Group Leakage** (splitting multiple visits of the SAME patient across both Train & Test—use **`GroupKFold`**!). Production pitfall: random splitting time-series user logs yields 98% offline AUC and 55% live performance!",
+      "codeSnippet": "// Time-based split (NO random shuffle!) + GroupKFold when 1 user has multiple rows:\n// Train: Jan-Sep | Val: Oct-Nov | Final Test: Dec (untouched!)",
+      "spokenScript": "I keep Train, Validation, and a strictly untouched final Test split completely isolated—never tuning thresholds on Test. Beyond fitting scalers solely inside training folds, I watch closely for subtle structural leakage: temporal leakage where random shuffles leak future events backward, group leakage where multiple rows for one user span train and test, and post-outcome target features that do not exist at real prediction time.",
+      "crossQuestions": [
+        {
+          "q": "What is **Target Leakage** with a concrete real example?",
+          "a": "Including `days_until_account_closed` or `antibiotic_prescribed` when predicting illness diagnosis at intake—feature is unavailable at inference time!",
+          "aHinglish": ""
+        },
+        {
+          "q": "When use `StratifiedKFold` vs `GroupKFold` vs `TimeSeriesSplit`?",
+          "a": "Stratified for imbalanced IID classes; Group when multiple rows share `user_id`/`patient_id`; TimeSeriesSplit when rows follow strict time order.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do we need a 3-way split (Train/Val/Test) instead of tuning on Test directly?",
+          "a": "Repeatedly choosing hyperparameters that maximize Test accuracy overfits Test itself (\"adaptive overfitting\"), destroying true generalization estimates.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-bias-variance",
+      "orderIndex": 3,
+      "title": "Bias-Variance Tradeoff, Overfitting & Learning Curves",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Total Expected Error = $\text{Bias}^2 + \text{Variance} + \text{Irreducible Noise}$. **High Bias (Underfitting):** overly simple model misses signal—BOTH Train error AND Validation error stay high! **Fix:** richer features, more tree depth/capacity, less regularization. **High Variance (Overfitting):** model memorizes training noise—Train error ~0% while Validation error jumps high! **Fix:** more clean training data, simpler model, L1/L2 regularization, Dropout, Early Stopping, Bagging. **Double Descent (Modern Deep Learning nuance):** huge over-parameterized nets regularized cleanly can keep improving past interpolation threshold. Production pitfall: throwing more training rows at a **High-Bias** linear model on a non-linear problem wastes labeling money without lifting accuracy!",
+      "codeSnippet": "// Diagnostic Learning Curve Guide:\n// Train Error HIGH + Val Error HIGH  -> High Bias (Underfitting -> add capacity/features)\n// Train Error LOW  + Val Error HIGH  -> High Variance (Overfitting -> regularize / more data)",
+      "spokenScript": "Error decomposes into squared Bias, Variance, and irreducible noise. High Bias shows poor training AND validation accuracy—meaning the model is too simple and needs richer features or greater capacity. High Variance shows near-perfect training scores alongside weak validation scores—meaning it memorized noise, solved by regularization, early stopping, bagging, or adding diverse training samples.",
+      "crossQuestions": [
+        {
+          "q": "Does collecting 10x more identical training rows fix High Bias?",
+          "a": "Almost never! A linear line fitting a parabola stays wrong even with 10 million rows—you must increase model capacity or engineer non-linear features.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does **Early Stopping** control Variance cleanly?",
+          "a": "Monitors validation loss every epoch during gradient boosting or neural training and halts before the model memorizes training noise.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does adding noisy redundant features increase Bias or Variance?",
+          "a": "Increases **Variance** (models latch onto spurious correlations unless pruned by L1/feature selection).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-regularization-l1-l2",
+      "orderIndex": 4,
+      "title": "Regularization: L1 (Lasso) vs L2 (Ridge) Geometry & ElasticNet",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Regularization adds a weight-size penalty to loss preventing extreme overfitting coefficients: **L2 (Ridge):** $\text{Loss} + lambda sum w_j^2$ shrinks large correlated weights smoothly toward zero (never exact zero—keeps all features evenly weighted!). **L1 (Lasso):** $\text{Loss} + lambda sum |w_j|$ has sharp diamond constraint corners pushing weak/irrelevant feature weights to **exact `0.0`** -> automatic **feature selection** and sparse models! **ElasticNet** blends both (`L1 + L2`). **CRITICAL:** ALWAYS standardize features (`StandardScaler`) BEFORE applying L1/L2, otherwise a feature measured in millimeters gets unfairly penalized differently from meters! Production pitfall: applying L1/L2 regularization penalty onto the intercept/bias term $b$!",
+      "codeSnippet": "// Ridge (L2) spreads weight smoothly across correlated features\n// Lasso (L1) zeroes redundant weights completely -> Sparse Feature Selection!\n// REQUIREMENT: Standardize X first so all features compete on the same scale!",
+      "spokenScript": "Regularization curbs variance by penalizing oversized model weights inside the loss objective. L2 Ridge adds squared weight penalties that shrink correlated features smoothly together, whereas L1 Lasso adds absolute penalties whose sharp diamond geometry drives weak feature weights to exact zero for built-in feature selection. Because penalty strength depends directly on feature magnitudes, standardizing numeric inputs first is mandatory.",
+      "crossQuestions": [
+        {
+          "q": "Why geometrically does L1 produce exact zeros while L2 only shrinks toward zero?",
+          "a": "L1 constraint region is a diamond with sharp corners sitting right on coordinate axes where elliptical loss contours hit first; L2 is a smooth circle.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens to correlated features under pure Lasso vs Ridge?",
+          "a": "Lasso arbitrarily picks one correlated feature and zeroes the other; Ridge (or ElasticNet) shares weights proportionally.",
+          "aHinglish": ""
+        },
+        {
+          "q": "In scikit-learn `LogisticRegression(C=...)`, does larger `C` mean MORE or LESS regularization?",
+          "a": "`C = 1 / lambda` is inverse regularization strength! Smaller `C` (e.g. `0.01`) = stronger regularization; huge `C` = almost none!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-linear-regression-gd",
+      "orderIndex": 5,
+      "title": "Linear Regression, Assumptions, Multicollinearity & Gradient Descent",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Predicts $hat{y} = w^T x + b$ minimizing MSE ($\frac{1}{N}sum(y-hat{y})^2$). **Normal Equation** $(X^T X)^{-1}X^T y$ solves closed-form in $O(d^3)$ (fails/slow if $d > 10,000$ features or collinear!); **Batch / Mini-Batch Gradient Descent** scales cleanly to millions of rows via iterative updates $w leftarrow w - eta \nabla L$. Watch **Multicollinearity** (high VIF between correlated predictors makes individual $w_j$ signs swing wildly even if $hat{y}$ stays decent—use Ridge or drop correlated features!). Production pitfall: MSE squares residuals, making Linear Regression super sensitive to extreme outliers—switch to **Huber Loss / MAE** if heavy outliers exist!",
+      "codeSnippet": "// Gradient Descent step:\n// w = w - lr * (2/N) * X.T @ (X @ w + b - y)\n// Watch lr: too large diverges to Inf/NaN; too small crawls slowly!",
+      "spokenScript": "Linear Regression models continuous targets via a weighted sum minimizing Mean Squared Error, either closed-form on small feature counts or iteratively with Mini-Batch Gradient Descent on large datasets. In practice, I check for multicollinearity which destabilizes coefficient signs, standardize features so gradient steps converge smoothly, and consider Huber loss whenever heavy outliers would disproportionately skew squared residuals.",
+      "crossQuestions": [
+        {
+          "q": "Why does feature scaling dramatically speed up Gradient Descent convergence?",
+          "a": "Unscaled elongated contour valleys force gradient updates to zigzag sharply across steep walls; standardized features make contours spherical so steps head straight toward the minimum.",
+          "aHinglish": ""
+        },
+        {
+          "q": "MSE vs MAE vs Huber Loss?",
+          "a": "MSE penalizes large outliers quadratically (differentiable everywhere); MAE (`L1` loss) is robust to outliers yet non-smooth at 0; Huber acts quadratic near 0 and linear cleanly at large tails.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why can adding useless random features ALWAYS raise plain $R^2$, and what fixes it?",
+          "a": "Ordinary $R^2$ never decreases when adding variables—inspect **Adjusted $R^2$** (penalizes unhelpful extra dimensions).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-logistic-regression",
+      "orderIndex": 6,
+      "title": "Logistic Regression, Log-Loss (Cross-Entropy) & Odds Interpretation",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Passes linear logit $z = w^T x + b$ through **Sigmoid** $sigma(z) = \frac{1}{1 + e^{-z}} in (0, 1)$ producing well-calibrated **probabilities**! Trained with **Binary Cross-Entropy (Log-Loss)**: $-\frac{1}{N}sum [y log(p) + (1-y)log(1-p)]$ (NEVER MSE—MSE + Sigmoid creates a non-convex wavy surface with flat gradient plateaus!). Weights express clear **log-odds** ($e^{w_j}$ multiplies odds), making Logistic Regression gold-standard in fintech/healthcare explainability! Production pitfall: linearly separable classes push unregularized weights toward $pminfty$—always keep L2 regularization on!",
+      "codeSnippet": "// Sigmoid maps raw logit z in (-inf, +inf) cleanly -> probability p in (0, 1)\n// Binary Cross-Entropy stays strictly CONVEX -> single guaranteed global minimum!",
+      "spokenScript": "Despite its name, Logistic Regression is a linear binary classification model passing raw logits through a Sigmoid function to output well-calibrated probabilities. We optimize Binary Cross-Entropy Log-Loss rather than MSE because pairing MSE with Sigmoid creates non-convex local plateaus with vanishing gradients, whereas Log-Loss stays cleanly convex and heavily penalizes overconfident wrong predictions.",
+      "crossQuestions": [
+        {
+          "q": "How does Logistic Regression generalize to Multi-Class classification (`K > 2`)?",
+          "a": "Softmax Regression (Multinomial Cross-Entropy) outputs a probability distribution summing to 1 across all K classes!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why are Logistic Regression probabilities naturally better calibrated than Random Forest or Naive Bayes?",
+          "a": "Log-Loss explicitly optimizes proper probabilistic likelihood directly, whereas Naive Bayes pushes probabilities toward 0/1 extremes and trees average leaf ratios.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Log-Odds (logit) meaning?",
+          "a": "$\\ln(p / (1-p)) = w^T x + b$ — increasing $x_j$ by 1 scales odds $(p/(1-p))$ multiplicatively by $e^{w_j}$.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-decision-trees",
+      "orderIndex": 7,
+      "title": "Decision Trees (Gini vs Entropy), Pruning & Interpretability",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Trees recursively split feature axes (`age < 30`) greedily maximizing impurity reduction (**Information Gain**). **Gini Impurity** ($1 - sum p_i^2$) runs slightly faster (no logarithms) and gives nearly identical splits to **Entropy** ($-sum p_i log_2 p_i$). Regression trees minimize variance/MSE inside leaves. **Major Strengths:** handles non-linear interactions, missing/unscaled numeric features cleanly! **Fatal Weakness:** unconstrained deep trees memorize every single training outlier (**High Variance!**), AND **CANNOT extrapolate** beyond seen training target min/max ranges! Control depth via `max_depth`, `min_samples_leaf`, and cost-complexity pruning (`ccp_alpha`).",
+      "codeSnippet": "// Tree weakness: step-function boundaries -> awful extrapolation & high variance if unconstrained!\nDecisionTreeClassifier(max_depth=6, min_samples_leaf=20)",
+      "spokenScript": "Decision Trees partition feature space orthogonally by greedily choosing splits that maximize Gini or Entropy purity gain. While intuitive, scale-invariant, and great at capturing non-linear interactions, single unconstrained trees memorize noise with high variance and struggle to extrapolate continuous trends outside seen training bounds—which is why pruning via max_depth and combining trees into ensembles performs dramatically better.",
+      "crossQuestions": [
+        {
+          "q": "Difference between Gini Impurity and Entropy in practice?",
+          "a": "They disagree on <2% of splits; Gini avoids computing `log2` so CART/scikit-learn defaults cleanly to Gini.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do Decision Trees struggle predicting `sales = 500` next year when training max was `300`?",
+          "a": "Leaf predictions average seen training targets inside that terminal region—trees always emit flat constant step predictions outside training bounds!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do Decision Trees bias toward high-cardinality features (`ID` or 1,000 categories)?",
+          "a": "Greedy split search favors features offering many split cutpoints that carve small pure leaves effortlessly—guard via `min_samples_leaf` and pruning.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-random-forest-bagging",
+      "orderIndex": 8,
+      "title": "Bagging & Random Forest (Why Feature Subsampling Matters)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**Bagging (Bootstrap Aggregating)** trains $B$ deep unpruned high-variance trees in **parallel** on random bootstrap samples (sampling with replacement — leaving ~36.8% **Out-Of-Bag (OOB)** samples for free validation!) and averages predictions to slash **Variance** sharply! **Random Forest** adds a **2nd layer of randomness**: at EVERY tree split, it inspects ONLY a random subset of features ($sqrt{p}$ for classification, $p/3$ regression)! **Why?** If one dominant feature exists, plain Bagged trees all split on it at root and become heavily **correlated**—feature subsampling **decorrelates trees** so averaging reduces variance dramatically! Production pitfall: Random Forests can still overfit noisy datasets if `min_samples_leaf=1` and `n_estimators` models huge file sizes.",
+      "codeSnippet": "RandomForestClassifier(n_estimators=200, max_features='sqrt', oob_score=True, n_jobs=-1)",
+      "spokenScript": "Random Forest slashes the high variance of individual Decision Trees using Bagging plus feature randomness. It trains deep trees in parallel on bootstrap resamples while restricting each split to a random subset of features like square-root-P. That random feature subsampling decorrelates trees so one strong predictor does not force every tree into identical root splits, making averaged predictions smooth and robust.",
+      "crossQuestions": [
+        {
+          "q": "What are Out-Of-Bag (OOB) samples and why ~36.8%?",
+          "a": "Probability a row isn't picked in $N$ bootstrap draws is $(1 - 1/N)^N \\approx e^{-1} \\approx 36.8\\%$, giving free validation accuracy without a separate CV loop!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does Random Forest mainly reduce **Bias** or **Variance**?",
+          "a": "Strictly reduces **Variance** cleanly while keeping Bias roughly equal to an individual unpruned tree!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why can scikit-learn `feature_importances_` (MDI) mislead stakeholders?",
+          "a": "Gini impurity importance is biased toward high-cardinality continuous/noisy features; use **Permutation Importance** or **SHAP values** instead!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-boosting-xgboost",
+      "orderIndex": 9,
+      "title": "Gradient Boosting, XGBoost & LightGBM (Bagging vs Boosting)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "While Bagging averages deep parallel trees to cut Variance, **Boosting** trains shallow weak learners **sequentially**, where each new tree learns to correct errors (**pseudo-residuals** / negative gradients of the loss!) left behind by previous trees—reducing **Bias** powerfully! **XGBoost / LightGBM** crush tabular benchmarks cleanly via second-order Taylor gradients (Hessians), explicit L1/L2 leaf regularization, histogram binning (`max_bin=256`), native missing-value split routing, and early stopping (`early_stopping_rounds`). Production pitfall: cranking `learning_rate` too high (`0.3` with `1,000` trees) without validation early stopping overfits noisy tabular targets badly!",
+      "codeSnippet": "// XGBoost / LightGBM tuning recipe:\n// Small learning_rate (0.03 - 0.08) + shallow max_depth (4 - 7) + subsample=0.8 + early_stopping_rounds=50",
+      "spokenScript": "Boosting flips Bagging on its head: rather than training deep parallel trees to lower variance, Gradient Boosting adds shallow weak trees sequentially so every tree fits the remaining loss gradients of previous predictions—dramatically reducing Bias on structured tabular problems. XGBoost and LightGBM make this fast and safe via histogram binning, native missing-value handling, leaf L1/L2 regularization, and validation early stopping.",
+      "crossQuestions": [
+        {
+          "q": "How does **XGBoost** differ algorithmically from **LightGBM**?",
+          "a": "XGBoost traditionally grows trees **level-wise (depth-wise)** evenly, while LightGBM grows **leaf-wise** (splitting whichever leaf drops loss most, faster/sharper yet needs `num_leaves` bounds against overfitting tiny data) and uses GOSS/EFB.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Random Forest vs XGBoost — when pick Random Forest instead?",
+          "a": "Tiny noisy datasets where Boosting overfits noise quickly, or when you want super-easy parallelism and minimal hyperparameter tuning.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why lower `learning_rate` (shrinkage $\\eta$) alongside more estimators?",
+          "a": "Smaller cautious additive steps let later trees smooth boundaries cleanly, improving generalization significantly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-knn-curse-dim",
+      "orderIndex": 10,
+      "title": "KNN, Distance Metrics & The Curse of Dimensionality",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**K-Nearest Neighbors (KNN)** is non-parametric \"lazy learning\": `0` training time, yet **$O(N cdot d)$ inference** scanning neighbors by Euclidean/Cosine distance! Requires strict feature **Scaling** (`StandardScaler`), odd `K` on binary ties (small `K=1` -> High Variance noisy boundaries; huge `K` -> High Bias!). **Curse of Dimensionality:** as dimensions $d$ grow into hundreds/thousands, volume explodes exponentially so ALL points grow nearly equidistant—making raw Euclidean KNN collapse unless reduced via PCA or replaced with HNSW Approximate Nearest Neighbors for embeddings! Production pitfall: shipping exact brute-force KNN on 1M user profiles makes inference take seconds per API call!",
+      "codeSnippet": "// Cosine distance measures angle (great for sparse TF-IDF & normalized LLM embeddings!)\n// Euclidean distance measures magnitude + direction (sensitive to unscaled units!)",
+      "spokenScript": "KNN makes zero parametric assumptions by voting across the K closest training neighbors at query time—making it simple to explain yet computationally expensive at inference unless accelerated by KD-Trees or HNSW vector indexes. It relies completely on scaled numeric inputs, struggles sharply as feature dimensions explode due to the Curse of Dimensionality making distances uniform, and shifts from overfitting to underfitting as K grows.",
+      "crossQuestions": [
+        {
+          "q": "Cosine Similarity vs Euclidean Distance for text/LLM embeddings?",
+          "a": "Cosine ignores vector length and focuses cleanly on semantic orientation/angle; notice for L2-normalized unit vectors, Cosine ordering equals Euclidean distance ordering!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does exact `KD-Tree` fail past ~20 dimensions?",
+          "a": "High-dimensional backtracking ends up visiting nearly 100% of branches—no faster than linear brute-force scan!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why use Distance-Weighted voting (`weights=\"distance\"`) in KNN?",
+          "a": "Closer neighbors carry stronger votes than distant noisy edge neighbors, smoothing boundaries cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-kmeans-clustering",
+      "orderIndex": 11,
+      "title": "Unsupervised Clustering: K-Means, Initialization & Silhouette Score",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**K-Means** partitions unlabeled scaled data into $K$ spherical clusters iteratively: **(1) Init** $K$ centroids cleanly via **`k-means++`** (spreading initial centroids far apart instead of random unlucky collisions!); **(2) Assign** each point to nearest centroid; **(3) Update** centroids to cluster means until convergence. Pick $K$ using **Elbow Method** (inertia WCSS vs $K$) + **Silhouette Score** ($in [-1, +1]$ measuring intra-cluster tightness vs nearest-neighbor cluster separation). Production pitfall: K-Means assumes equal-sized **spherical** clusters—use **DBSCAN / HDBSCAN** for arbitrary crescent shapes, unknown $K$, and explicit outlier noise detection (`-1`)!",
+      "codeSnippet": "KMeans(n_clusters=k, init='k-means++', n_init='auto', random_state=42)",
+      "spokenScript": "K-Means groups scaled unlabeled observations iteratively by assigning points to nearest centroids and recalculating cluster means, using k-means++ initialization to avoid poor local minima. To choose K objectively, I combine the Elbow inertia curve with Silhouette scores measuring intra-cluster cohesion versus inter-cluster separation. Whenever clusters have non-spherical shapes or noise outliers, I switch to density-based DBSCAN or HDBSCAN instead.",
+      "crossQuestions": [
+        {
+          "q": "What happens to K-Means when features have wildly different scales (`age 0-90` vs `income 0-1,000,000`)?",
+          "a": "Euclidean distances ignore `age` completely and cluster solely along `income`—always standardize first!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does **Inertia (WCSS)** alone NOT tell you the best $K$?",
+          "a": "Inertia decreases monotonically all the way to $0$ when $K = N$ (every point its own cluster)—look for the diminishing-returns elbow + peak Silhouette score!",
+          "aHinglish": ""
+        },
+        {
+          "q": "DBSCAN vs K-Means?",
+          "a": "DBSCAN discovers arbitrary non-convex shapes automatically, doesn't require setting $K$ upfront, and labels sparse outliers cleanly as noise!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-precision-recall-f1",
+      "orderIndex": 12,
+      "title": "Classification Metrics: Precision, Recall, F1 & Threshold Tuning",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Never judge imbalanced classifiers on Accuracy (`99%` dummy!). From Confusion Matrix (`TP, FP, FN, TN`): **Precision** = $\frac{TP}{TP + FP}$ (\"When model predicts Positive, how often is it right?\" — minimize **False Positives**, e.g. spam filter blocking important job offer emails!); **Recall (Sensitivity)** = $\frac{TP}{TP + FN}$ (\"Of all real Positives, how many did we catch?\" — minimize **False Negatives**, e.g. cancer screening or fraud!); **F1 Score** = $\frac{2PR}{P+R}$ harmonic mean (penalizes extreme imbalance between P & R!). Production pitfall: leaving probability threshold blindly at **`0.5`** ignoring business FP vs FN cost!",
+      "codeSnippet": "# Business-cost threshold tuning:\nprobs = model.predict_proba(X_val)[:, 1]\npreds = (probs >= optimal_threshold).astype(int) # Pick threshold maximizing Recall@Precision>=0.8!",
+      "spokenScript": "On skewed real-world problems, accuracy hides failure behind majority-class predictions, so I align metrics with asymmetric error costs. I optimize Precision when false positives hurt UX—like flagging legitimate emails as spam—and optimize Recall when false negatives carry severe cost—like missing cancer or fraud cases. Rather than settling for a default 0.5 cutoff, I tune probability thresholds directly on Precision-Recall curves against business SLAs.",
+      "crossQuestions": [
+        {
+          "q": "Why does F1 use the **Harmonic Mean** instead of simple Arithmetic Mean `(P + R)/2`?",
+          "a": "If Precision = `1.0` and Recall = `0.0`, arithmetic mean gives fake `0.50`, whereas Harmonic Mean drops straight to `0.0`—forcing BOTH Precision and Recall to be high!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Macro-F1 vs Micro-F1 vs Weighted-F1 in Multi-Class?",
+          "a": "Macro averages F1 equally across all classes (highlights rare minority failures!); Micro pools global TP/FP/FN (equals overall Accuracy in single-label multi-class!); Weighted weights by class support.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do Precision and Recall trade off as you raise classification threshold from `0.5` -> `0.9`?",
+          "a": "Model becomes stricter -> False Positives drop (**Precision rises**), yet more borderline true cases are missed (**Recall drops**).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-roc-vs-pr-auc",
+      "orderIndex": 13,
+      "title": "ROC-AUC vs Precision-Recall AUC (When ROC Lies on Imbalanced Data)",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**ROC Curve** plots **TPR (Recall)** vs **FPR** ($\frac{FP}{FP + TN}$) across all thresholds `[0..1]`, measuring **ranking quality** (probability a randomly chosen positive scores higher than a random negative!). **TRAP:** When negatives massively outnumber positives (`1,000,000` negatives vs `1,000` positives), even `10,000` terrible False Positives keep `FPR = 10k / 1M = 0.01` tiny -> **ROC-AUC looks rosy (`0.98`) while Precision is an unusable `9%` (`1k / 11k`)!** For imbalanced datasets, ALWAYS evaluate **PR-AUC (Precision-Recall AUC / Average Precision)** because Precision ignores massive True Negatives! Production pitfall: presenting `0.99 ROC-AUC` on 0.1% fraud without checking PR-AUC embarrasses ML candidates in reviews!",
+      "codeSnippet": "from sklearn.metrics import roc_auc_score, average_precision_score\n# Always report PR-AUC (average_precision_score) on rare positive classes!",
+      "spokenScript": "ROC-AUC measures ranking separation cleanly across balanced classes by plotting Recall against False Positive Rate across all thresholds. However, on severely imbalanced datasets like 0.1% fraud, huge True Negative denominators keep False Positive Rate artificially tiny even when False Positives swamp predictions—making ROC-AUC overly optimistic. Therefore, on imbalanced problems I always rely on Precision-Recall AUC (Average Precision) instead.",
+      "crossQuestions": [
+        {
+          "q": "Probabilistic meaning of `ROC-AUC = 0.85`?",
+          "a": "If you randomly pick one Positive example and one Negative example, there is an 85% probability the model assigns a higher score to the Positive!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a random coin-flip baseline score for **ROC-AUC** vs **PR-AUC**?",
+          "a": "Random baseline is ALWAYS `0.5` for ROC-AUC, whereas for PR-AUC the baseline equals the positive class prevalence (e.g. `0.01` on 1% positives!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Do monotonically increasing probability recalibrations (like multiplying logits cleanly) change ROC-AUC?",
+          "a": "No! ROC-AUC depends ONLY on rank ordering, whereas Brier Score / Log-Loss measure true probability **calibration**!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "ml-cv-hyperparam-tuning",
+      "orderIndex": 14,
+      "title": "Cross-Validation, Nested CV & Hyperparameter Tuning (Grid vs Optuna)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "A single `80/20` split gets noisy on small datasets (<50k rows). **K-Fold Cross-Validation** (`K=5` or `10`, **Stratified** for classification!) averages score & std across all $K$ held-out folds. For tuning hyperparameters: **Grid Search** wastes huge compute scanning unimportant dimensions evenly ($O(M^d)$ exponential!); **Random Search** finds better optima faster when only 2–3 hyperparameters dominate; **Bayesian Optimization (`Optuna` TPE)** learns from prior trials to focus promising regions AND prunes bad trials early! Production pitfall: leaking entire hyperparameter Grid Search selection across all data before evaluating final CV score creates **selection bias**—use **Nested CV** or keep a dedicated outer holdout Test set!",
+      "codeSnippet": "# Optuna / RandomizedSearchCV finds stronger params in fraction of GridSearch compute!\n# Always log BOTH mean CV score AND std deviation across folds!",
+      "spokenScript": "Single train-validation splits can mislead on moderate datasets, so I evaluate models using Stratified K-Fold Cross-Validation reporting both mean and standard deviation across folds. For hyperparameter tuning, rather than wasting exhaustive Grid Search combinations on insensitive dimensions, I prefer Random Search or Bayesian Optimization via Optuna with early pruning—while keeping an untouched outer Test holdout or Nested CV to avoid tuning leakage.",
+      "crossQuestions": [
+        {
+          "q": "Why does **Random Search** consistently beat **Grid Search** under fixed compute budget?",
+          "a": "Real models are heavily sensitive to 2–3 key hyperparameters (like learning rate/depth) and insensitive to others; a 5x5 grid tests only 5 distinct values of the critical param, whereas 25 random trials test 25 distinct values!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does **Bayesian Optimization / Optuna (TPE)** improve over pure Random Search?",
+          "a": "Builds a probabilistic surrogate model mapping past hyperparameters to validation scores so subsequent trials sample promising neighborhoods intelligently.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When is **Nested Cross-Validation** needed?",
+          "a": "On small clinical/academic datasets when estimating unbiased generalization accuracy OF the full model+hyperparameter-selection procedure itself.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "mlp-1",
+      "title": "Fix Subtle Data Leakage in Fraud Detection Pipeline",
+      "difficulty": "Medium",
+      "prompt": "Identify and fix 2 leaks in: `X_s = StandardScaler().fit_transform(X); X_tr, X_te, y_tr, y_te = train_test_split(X_s, y);` where `y` is 0.5% positive time-stamped transactions.",
+      "hint": "1) StandardScaler fit BEFORE split leaks test stats; 2) Random `train_test_split` leaks future transactions into past! Sort by time & fit Pipeline inside train.",
+      "solution": "df = df.sort_values('timestamp')\nsplit = int(len(df) * 0.8)\nX_tr, y_tr = df.iloc[:split][feats], df.iloc[:split]['fraud']\nX_te, y_te = df.iloc[split:][feats], df.iloc[split:]['fraud']\npipe = Pipeline([('scaler', StandardScaler()), ('clf', LogisticRegression(class_weight='balanced'))]).fit(X_tr, y_tr)"
+    },
+    {
+      "id": "mlp-2",
+      "title": "Implement Gradient Descent for Linear Regression From Scratch",
+      "difficulty": "Medium",
+      "prompt": "Write `fit_gd(X, y, lr=0.05, epochs=500)` computing weight `w` and bias `b` gradients in pure NumPy.",
+      "hint": "Error `err = (X @ w + b) - y`; `dw = (2 / n) * (X.T @ err)`; `db = (2 / n) * np.sum(err)`.",
+      "solution": "def fit_gd(X, y, lr=0.05, epochs=500):\n    n, d = X.shape\n    w, b = np.zeros(d), 0.0\n    for _ in range(epochs):\n        err = (X @ w + b) - y\n        w -= lr * (2 / n) * (X.T @ err)\n        b -= lr * (2 / n) * np.sum(err)\n    return w, b"
+    },
+    {
+      "id": "mlp-3",
+      "title": "Compute Precision, Recall, F1 & Tune Optimal Threshold",
+      "difficulty": "Medium",
+      "prompt": "Given `y_true` and predicted probabilities `probs`, pick threshold maximizing F1 score across candidate cutoffs.",
+      "hint": "Use `precision_recall_curve(y_true, probs)`, compute `f1 = 2*p*r / (p+r+1e-12)`, pick `thresholds[np.argmax(f1[:-1])]`.",
+      "solution": "p, r, thr = precision_recall_curve(y_true, probs)\nf1 = 2 * p * r / (p + r + 1e-12)\nbest_threshold = float(thr[np.argmax(f1[:-1])])"
+    },
+    {
+      "id": "mlp-4",
+      "title": "Diagnose Overfitting vs Underfitting & Tuned XGBoost Setup",
+      "difficulty": "Easy",
+      "prompt": "Train AUC = `0.99`, Val AUC = `0.73` on tabular churn (`50k` rows). Adjust XGBoost hyperparameters cleanly.",
+      "hint": "Reduce `max_depth` (`4`), add `reg_lambda`/`reg_alpha`, `subsample=0.8`, `colsample_bytree=0.8`, lower `learning_rate` with `early_stopping_rounds`.",
+      "solution": "model = XGBClassifier(\n    n_estimators=1000, learning_rate=0.05, max_depth=4,\n    min_child_weight=10, subsample=0.8, colsample_bytree=0.8,\n    reg_lambda=5.0, early_stopping_rounds=40, eval_metric='aucpr'\n)"
+    },
+    {
+      "id": "mlp-5",
+      "title": "Evaluate Clustering Quality Across Candidate K Values",
+      "difficulty": "Easy",
+      "prompt": "Scale features cleanly and score `K = 2..8` with `silhouette_score` to select clean cluster count.",
+      "hint": "Fit `StandardScaler`, loop `k` fitting `KMeans`, store `silhouette_score(X_scaled, labels)`.",
+      "solution": "X_sc = StandardScaler().fit_transform(X)\nscores = {k: silhouette_score(X_sc, KMeans(n_clusters=k, n_init='auto', random_state=42).fit_predict(X_sc)) for k in range(2, 9)}\nbest_k = max(scores, key=scores.get)"
+    },
+    {
+      "id": "mlp-6",
+      "title": "Prevent Target/Group Leakage Across Repeated User Visits",
+      "difficulty": "Medium",
+      "prompt": "A dataset has 10 rows per `user_id`. Ensure no user appears in both training and validation folds during 5-fold CV.",
+      "hint": "Use `GroupKFold(n_splits=5)` (or `StratifiedGroupKFold`) passing `groups=df[\"user_id\"]`.",
+      "solution": "cv = StratifiedGroupKFold(n_splits=5)\nscores = cross_val_score(pipe, X, y, groups=df['user_id'], cv=cv, scoring='average_precision')"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "mlq-1",
+      "question": "Why does **L1 (Lasso)** perform automatic feature selection while **L2 (Ridge)** generally keeps all features small?",
+      "options": [
+        "L1 skips gradient updates",
+        "L1's sharp diamond constraint corners push irrelevant feature weights to exact `0.0`",
+        "L2 forbids categorical features",
+        "L1 sets learning rate to 0"
+      ],
+      "correctAnswer": "L1's sharp diamond constraint corners push irrelevant feature weights to exact `0.0`",
+      "explanation": "L1 absolute-value geometry hits axes cleanly at zero; L2 squared circles shrink weights asymptotically."
+    },
+    {
+      "id": "mlq-2",
+      "question": "Which scenario diagnoses **High Bias (Underfitting)**?",
+      "options": [
+        "Train Accuracy 99.8%, Val Accuracy 68%",
+        "Both Train Accuracy (64%) and Val Accuracy (63%) stay stubbornly poor",
+        "Train loss drops to 0.001",
+        "Validation AUC reaches 0.99"
+      ],
+      "correctAnswer": "Both Train Accuracy (64%) and Val Accuracy (63%) stay stubbornly poor",
+      "explanation": "High error on BOTH train and validation indicates the model lacks capacity or signal to fit even training data."
+    },
+    {
+      "id": "mlq-3",
+      "question": "Why does **ROC-AUC** mislead on a `99.9% negative / 0.1% positive` fraud dataset?",
+      "options": [
+        "ROC-AUC ignores Recall completely",
+        "Massive True Negative count keeps False Positive Rate tiny even when False Positives swamp Precision—use **PR-AUC** instead",
+        "ROC cannot accept probabilities",
+        "Fraud models always score 0.5"
+      ],
+      "correctAnswer": "Massive True Negative count keeps False Positive Rate tiny even when False Positives swamp Precision—use **PR-AUC** instead",
+      "explanation": "Precision-Recall AUC ignores huge True Negatives and directly exposes False Positive swamps."
+    },
+    {
+      "id": "mlq-4",
+      "question": "Why train **Logistic Regression** with Binary Cross-Entropy (Log-Loss) instead of Mean Squared Error (MSE)?",
+      "options": [
+        "Log-Loss needs fewer CPUs",
+        "MSE paired with Sigmoid yields a non-convex wavy surface with flat plateaus; Log-Loss stays strictly convex",
+        "Sigmoid forbids negative numbers in MSE",
+        "MSE produces integer outputs"
+      ],
+      "correctAnswer": "MSE paired with Sigmoid yields a non-convex wavy surface with flat plateaus; Log-Loss stays strictly convex",
+      "explanation": "Log-Loss guarantees a single global minimum and strong gradients on confident errors."
+    },
+    {
+      "id": "mlq-5",
+      "question": "In **Random Forest**, why subsample $\\sqrt{p}$ random features at each tree split instead of checking all $p$ features?",
+      "options": [
+        "To decorrelate trees so dominant features do not force identical splits everywhere",
+        "To reduce training RAM to 0",
+        "To convert regression to clustering",
+        "Decision Trees cannot compare >10 features"
+      ],
+      "correctAnswer": "To decorrelate trees so dominant features do not force identical splits everywhere",
+      "explanation": "Decorrelated trees make ensemble averaging drop overall Variance dramatically."
+    },
+    {
+      "id": "mlq-6",
+      "question": "Core algorithmic difference between **Random Forest (Bagging)** and **XGBoost (Boosting)**?",
+      "options": [
+        "Bagging trains deep parallel trees to cut **Variance**; Boosting trains shallow sequential trees fitting prior residuals to cut **Bias**",
+        "XGBoost cannot handle numeric features",
+        "Random Forest requires Gradient Descent",
+        "Boosting never overfits"
+      ],
+      "correctAnswer": "Bagging trains deep parallel trees to cut **Variance**; Boosting trains shallow sequential trees fitting prior residuals to cut **Bias**",
+      "explanation": "Remember Bagging = Variance reduction (parallel); Boosting = Bias + Variance reduction (sequential additive)."
+    },
+    {
+      "id": "mlq-7",
+      "question": "In scikit-learn `LogisticRegression(C=0.01)`, what does decreasing `C` do?",
+      "options": [
+        "Turns off regularization completely",
+        "Increases regularization strength ($C = 1 / \\lambda$), shrinking weights more aggressively",
+        "Doubles feature dimensions",
+        "Switches to KNN"
+      ],
+      "correctAnswer": "Increases regularization strength ($C = 1 / \\lambda$), shrinking weights more aggressively",
+      "explanation": "Smaller `C` = stronger regularization penalty against overfitting."
+    },
+    {
+      "id": "mlq-8",
+      "question": "When predicting next month's customer churn with timestamped logs, why is random `train_test_split(..., shuffle=True)` wrong?",
+      "options": [
+        "Python random module is slow",
+        "Shuffling leaks future seasonal/behavioral patterns into past training, inflating test scores unrealistically",
+        "XGBoost requires sorted primary keys",
+        "It creates duplicate IDs"
+      ],
+      "correctAnswer": "Shuffling leaks future seasonal/behavioral patterns into past training, inflating test scores unrealistically",
+      "explanation": "Always split temporal predictions chronologically by cutoff date!"
+    },
+    {
+      "id": "mlq-9",
+      "question": "Why does **F1 Score** drop cleanly to `0` if Precision is `1.0` and Recall is `0.0`?",
+      "options": [
+        "It uses maximum value",
+        "It uses the **Harmonic Mean** $2PR / (P+R)$, penalizing extreme imbalance severely",
+        "Recall multiplies by zero",
+        "F1 ignores True Positives"
+      ],
+      "correctAnswer": "It uses the **Harmonic Mean** $2PR / (P+R)$, penalizing extreme imbalance severely",
+      "explanation": "Harmonic mean requires both Precision and Recall to be strong simultaneously."
+    },
+    {
+      "id": "mlq-10",
+      "question": "Why does **Random Search** routinely beat **Grid Search** under the same 25-trial compute budget?",
+      "options": [
+        "Random Search skips validation splits",
+        "Models depend heavily on only 2–3 hyperparameters, so 25 random trials explore 25 unique values of critical params instead of 5 repeated grid slices",
+        "Grid Search cannot tune `learning_rate`",
+        "Random Search guarantees global optimum"
+      ],
+      "correctAnswer": "Models depend heavily on only 2–3 hyperparameters, so 25 random trials explore 25 unique values of critical params instead of 5 repeated grid slices",
+      "explanation": "Or upgrade further to Bayesian optimization via Optuna."
+    },
+    {
+      "id": "mlq-11",
+      "question": "Which model family does **NOT** require `StandardScaler` feature scaling before training?",
+      "options": [
+        "K-Nearest Neighbors (KNN)",
+        "K-Means Clustering",
+        "Decision Trees / Random Forest / XGBoost",
+        "Logistic Regression with L2"
+      ],
+      "correctAnswer": "Decision Trees / Random Forest / XGBoost",
+      "explanation": "Axis-aligned tree splits depend only on monotonic ordering, not metric distances or weight penalties."
+    },
+    {
+      "id": "mlq-12",
+      "question": "Why do Decision Trees struggle when predicting continuous values outside the training range (extrapolation)?",
+      "options": [
+        "Trees crash past `max_depth`",
+        "Terminal leaf predictions simply average seen training targets inside bounded axis splits, producing flat constant tails",
+        "Gini impurity turns negative",
+        "Entropy overflows"
+      ],
+      "correctAnswer": "Terminal leaf predictions simply average seen training targets inside bounded axis splits, producing flat constant tails",
+      "explanation": "Use linear/parametric trend components when extrapolating upward time trends."
+    },
+    {
+      "id": "mlq-13",
+      "question": "What happens to **KNN** accuracy when raw features grow to 500 dimensions (`Curse of Dimensionality`)?",
+      "options": [
+        "Improves linearly",
+        "All points become nearly equidistant in high-dimensional space, degrading distance-based neighbors unless reduced/projected",
+        "Training time crashes RAM",
+        "K=1 becomes equivalent to K=100"
+      ],
+      "correctAnswer": "All points become nearly equidistant in high-dimensional space, degrading distance-based neighbors unless reduced/projected",
+      "explanation": "The ratio of nearest to farthest Euclidean distance converges toward 1 as dimensions grow."
+    },
+    {
+      "id": "mlq-14",
+      "question": "Why choose **DBSCAN** over **K-Means** for geographic anomalies or non-spherical customer clusters?",
+      "options": [
+        "DBSCAN runs in O(1) time",
+        "DBSCAN discovers arbitrary-shaped density clusters without specifying $K$ upfront and labels outliers cleanly as noise (`-1`)",
+        "K-Means requires labeled targets",
+        "DBSCAN never uses distance"
+      ],
+      "correctAnswer": "DBSCAN discovers arbitrary-shaped density clusters without specifying $K$ upfront and labels outliers cleanly as noise (`-1`)",
+      "explanation": "K-Means assumes isotropic convex blobs and forces every outlier into some cluster."
+    }
+  ]
+}

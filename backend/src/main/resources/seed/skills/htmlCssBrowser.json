@@ -1,0 +1,580 @@
+{
+  "id": "html-css-browser",
+  "slug": "html-css-browser",
+  "name": "HTML5, CSS3 & Browser Internals",
+  "paths": [
+    "frontend"
+  ],
+  "orderIndex": 1,
+  "description": "Critical Rendering Path, Reflow vs Repaint, Flexbox vs CSS Grid, Specificity, Stacking Context, Semantic HTML & ARIA, Cookies vs Storage, CORS/XSS/CSRF, and HTTP Caching.",
+  "topics": [
+    {
+      "id": "hcb-crp",
+      "orderIndex": 1,
+      "title": "Critical Rendering Path & Script Loading (async vs defer)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Browsers parse HTML into **DOM** and CSS into **CSSOM** concurrently; merging visible nodes forms the **Render Tree** -> **Layout** (box geometry) -> **Paint** (pixels) -> **Composite** (GPU layers). Render-blocking CSS pauses first paint; parser-blocking `<script>` pauses DOM building! Always load app scripts with **`defer`** (downloads parallel, executes in exact source order after HTML parses) or `type=\"module\"` (automatically deferred!), reserving **`async`** strictly for independent scripts like analytics! Production pitfall: putting blocking scripts or un-inlined CSS frameworks in `<head>` delays First Contentful Paint by seconds on mobile!",
+      "codeSnippet": "<head>\n  <link rel=\"stylesheet\" href=\"/app.css\" />\n  <script src=\"/analytics.js\" async></script> <!-- Runs ASAP, order unordered -->\n  <script src=\"/vendor.js\" defer></script>    <!-- Parallel download, ordered after HTML! -->\n</head>",
+      "spokenScript": "Browsers build pixels through the Critical Rendering Path: HTML creates the DOM, CSS creates CSSOM, combining them builds the Render Tree, followed by Layout, Paint, and GPU Compositing. CSS blocks rendering to avoid unstyled flashes, while regular script tags stall HTML parsing. I mark application scripts with defer or ES module types so downloads run in parallel and execute in source order right after DOM parsing completes.",
+      "crossQuestions": [
+        {
+          "q": "Exact difference between `async` and `defer`?",
+          "a": "`async` pauses HTML parsing to run immediately whenever download finishes (unordered); `defer` executes strictly in document order after HTML parsing completes before `DOMContentLoaded`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "`DOMContentLoaded` vs `window.onload`?",
+          "a": "`DOMContentLoaded` fires as soon as DOM + deferred scripts finish; `load` waits until all images, fonts, and stylesheets finish downloading.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `display: none` disappear from the Render Tree while `visibility: hidden` stays?",
+          "a": "`visibility: hidden` still occupies geometric box space during Layout; `display: none` omits the node from Render Tree and Layout entirely.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-reflow-repaint",
+      "orderIndex": 2,
+      "title": "Reflow (Layout) vs Repaint vs GPU Compositing (60fps Rule)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**Reflow (Layout)** recalculates element positions/dimensions (`width`, `top`, `font-size`, reading `offsetHeight` inside loops = **Layout Thrashing!**)—extremely expensive across descendant trees! **Repaint** redraws pixels (`background-color`, `box-shadow`) without moving boxes. **Composite** moves pre-rendered textures directly on GPU (`transform`, `opacity`) at smooth 60fps/120fps! Production pitfall: animating `left`/`width` in CSS tooltips drops mobile frames, AND reading `el.offsetWidth` then writing `el.style.width` inside a loop forces synchronous Layout Thrashing!",
+      "codeSnippet": "/* 60fps GPU-only animation (skips Layout & Paint!): */\n.drawer { transition: transform 200ms ease, opacity 200ms ease; }\n/* Avoid reading offsetWidth right after style writes inside loops -> batch reads then writes! */",
+      "spokenScript": "Every visual mutation hits different rendering stages: changing geometry like width or top triggers costly Reflow across elements, changing colors triggers Repaint, whereas transform and opacity run purely on the GPU Compositor thread for smooth 60fps animation. In JavaScript, I also avoid Layout Thrashing by batching DOM reads like getBoundingClientRect ahead of DOM style writes rather than interleaving them inside loops.",
+      "crossQuestions": [
+        {
+          "q": "What is **Layout Thrashing (Forced Synchronous Layout)**?",
+          "a": "Writing a DOM style (`div.style.height = ...`) and immediately reading layout geometry (`div.offsetTop`) in a loop forces the browser to recompute full layout synchronously every iteration!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NOT put `will-change: transform` on 500 elements simultaneously?",
+          "a": "Promoting too many GPU layers consumes massive VRAM on mobile devices—apply `will-change` sparingly only on actively animating widgets.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Which single CSS rule transforms horizontal/vertical animations to GPU-accelerated?",
+          "a": "Switch `top/left` positioning animations to `transform: translate3d(...)` or `translate(...)`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-box-model-flex-grid",
+      "orderIndex": 3,
+      "title": "Box Model (border-box), Flexbox vs CSS Grid Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Default `content-box` adds `padding + border` OUTSIDE declared `width`, overflowing containers unexpectedly—always reset `box-sizing: border-box` globally! **Flexbox** aligns along **1 axis** (`row` OR `column`, content-driven sizing—great for headers, badges, button bars!). **CSS Grid** arranges **2 dimensions** (`rows` AND `columns` simultaneously, layout-driven—page shells, responsive KPI grids without `@media` via `auto-fit + minmax()`!). Production pitfall: Grid items inside `1fr` tracks overflow horizontally with long `<pre>`/`<code>` blocks unless `min-width: 0` (`min-w-0` in Tailwind!) is set on the grid/flex child!",
+      "codeSnippet": "*, *::before, *::after { box-sizing: border-box; }\n.kpi-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));\n  gap: 1rem;\n}",
+      "spokenScript": "I always reset box-sizing to border-box so padding and borders sit cleanly inside declared widths. For layouts, Flexbox handles 1-dimensional component alignment like navbars and button rows where content dictates wrapping, whereas CSS Grid handles 2-dimensional page scaffolds and responsive auto-fit card matrices. One crucial real-world CSS trick: flex and grid children default to min-width auto, so adding min-width zero stops wide code blocks from blowing out container widths.",
+      "crossQuestions": [
+        {
+          "q": "Why do `<pre>` code blocks inside Flex/Grid columns sometimes stretch wider than mobile screens?",
+          "a": "Flex/Grid children default to `min-width: auto` (minimum content width); adding `min-width: 0` (`min-w-0`) lets children shrink and scroll horizontally cleanly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is Margin Collapse and when does it happen?",
+          "a": "Adjacent vertical block margins (`mb-4` + `mt-6`) collapse to `max(4, 6)` rather than adding together—note Flex and Grid containers disable margin collapse cleanly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `auto-fit` and `auto-fill` in CSS Grid?",
+          "a": "When fewer items exist than columns, `auto-fit` collapses empty trailing tracks to 0 expanding existing cards; `auto-fill` keeps empty invisible column slots reserved.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-specificity-stacking",
+      "orderIndex": 4,
+      "title": "CSS Specificity, Cascade & Stacking Context (z-index Mystery)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Specificity tuple `(inline, ID, class/attr/pseudo-class, element/pseudo-element)`: `#nav` `(0,1,0,0)` beats 10 nested classes `(0,0,10,0)`. Prefer flat single-class selectors (BEM / Tailwind utilities) avoiding `!important` wars. **Stacking Context** explains why `z-index: 9999` STILL hides behind another sibling with `z-index: 2`! Adding `opacity < 1`, `transform`, `filter`, `backdrop-filter`, or `position: fixed/sticky` creates a NEW isolated **Stacking Context** trapping child `z-index` inside its parent's layer! Production pitfall: putting `transform` on a card traps dropdown menus inside the card behind sibling cards—render modals/popovers via React `createPortal(..., document.body)`!",
+      "codeSnippet": "/* Creating a Stacking Context unintentionally traps z-index: 9999! */\n.card { transform: translateZ(0); z-index: 1; }\n/* Modal dropdowns should mount in document.body portal to escape parent stacking contexts! */",
+      "spokenScript": "CSS specificity ranks inline styles, IDs, classes, and elements cleanly—so keeping selectors flat avoids !important escalation. Just as important in complex UIs is understanding Stacking Contexts: properties like transform, opacity under 1, or backdrop-filter create a fresh isolated stacking context, trapping a child's z-index 9999 strictly beneath an earlier sibling layer. That is why portals to document.body solve dropdown and modal layering cleanly.",
+      "crossQuestions": [
+        {
+          "q": "What properties OTHER than `position + z-index` silently spawn a new Stacking Context?",
+          "a": "`transform != none`, `opacity < 1`, `filter`, `backdrop-filter`, `isolation: isolate`, and `position: sticky/fixed`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `isolation: isolate` do cleanly?",
+          "a": "Creates a dedicated local stacking context explicitly without needing hacky `transform: translateZ(0)` or `z-index: 0`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What CSS specificity does `:where(.card)` vs `:is(.card)` have?",
+          "a": "`:where(...)` has **zero `(0,0,0,0)` specificity** (super easy to override cleanly!); `:is(...)` takes the highest selector specificity inside its argument list.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-responsive-units",
+      "orderIndex": 5,
+      "title": "Responsive Units (px, em, rem, vw, dvh) & Fluid Typography (clamp)",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "`px` ignores user browser zoom/accessibility base font settings! **`rem`** scales relative to root `<html>` `font-size` (`1rem = 16px` default — respecting user accessibility settings cleanly!). **`em`** scales relative to the current element's own `font-size` (compounds recursively inside nested lists—avoid for spacing, great for button padding!). Use **`100dvh`** (dynamic viewport height) over `100vh` on mobile browsers so Safari/Chrome address bars don't chop off bottom buttons! **`clamp(min, preferred, max)`** delivers smooth fluid headlines without 5 media breakpoints! Production pitfall: setting `html { font-size: 10px; }` hardcodes pixels and breaks user browser font-size accessibility preferences (`html { font-size: 62.5%; }` preserves relative scaling).",
+      "codeSnippet": "h1 { font-size: clamp(1.5rem, 2.5vw + 1rem, 2.5rem); }\n.full-screen-mobile { min-height: 100dvh; } /* Handles mobile URL bar cleanly! */",
+      "spokenScript": "I use rem rather than raw pixels for typography and spacing so layouts respect users' browser font-size accessibility preferences, reserving em when component padding should scale proportionally with its own text. On full-height mobile layouts, using dynamic 100dvh prevents Chrome or Safari URL bars from clipping bottom controls, while CSS clamp gives fluid scaling across breakpoints with minimal media queries.",
+      "crossQuestions": [
+        {
+          "q": "Why prefer `min-width` mobile-first media queries vs `max-width`?",
+          "a": "Mobile layouts are simpler linear stacks; adding progressive multi-column enhancements upward keeps CSS cleaner and overrides smaller.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are CSS Container Queries (`@container`)?",
+          "a": "Let a reusable Card component adapt its own layout based on its **parent container width** rather than global browser viewport width!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `rem` beat `em` for margins/paddings across nested menus?",
+          "a": "`em` compounds exponentially across nested parents (`1.2 * 1.2 * 1.2`), whereas `rem` stays consistent relative to root `<html>`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-semantics-a11y",
+      "orderIndex": 6,
+      "title": "Semantic HTML5, WAI-ARIA Landmarks & Keyboard Accessibility",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Semantic elements (`<header>`, `<nav>`, `<main>`, `<article>`, `<button>`, `<label for=\"...\">`) expose structural landmarks to screen readers, boost SEO crawlers, and grant **free Enter/Space activation + Tab focus**! **First Rule of ARIA:** Never use `<div role=\"button\">` when native `<button>` works! Pair icon-only buttons with `aria-label`, modals with `role=\"dialog\" aria-modal=\"true\"` + Escape close, and preserve `:focus-visible` outlines (`outline: none` without custom replacement locks keyboard users out completely!). Production pitfall: suppressing `:focus` globally destroys keyboard usability—always style `:focus-visible` cleanly!",
+      "codeSnippet": "<button type=\"button\" aria-label=\"Close modal\" onClick={onClose}\n        className=\"focus-visible:outline-2 focus-visible:outline-[#15803D]\">\n  <X aria-hidden=\"true\" />\n</button>",
+      "spokenScript": "Accessibility starts with native semantic HTML—main, nav, header, and real buttons or anchors—giving screen readers clear landmarks and keyboard navigation for free. Where custom interactive UI exists like modals or icon buttons, I add explicit aria-label, role dialog, Escape-key closing, and visible focus-visible rings while keeping text contrast above WCAG AA ratios.",
+      "crossQuestions": [
+        {
+          "q": "`:focus` vs `:focus-visible`?",
+          "a": "`:focus` draws focus rings on mouse clicks too (often disliked visually); `:focus-visible` shows crisp focus rings strictly on keyboard `Tab` navigation!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `<button>` and `<button type=\"button\">` inside a `<form>`?",
+          "a": "HTML defaults `<button>` inside `<form>` to `type=\"submit\"`, accidentally reloading/submitting forms on secondary action buttons unless `type=\"button\"` is set!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `aria-live=\"polite\"` do cleanly?",
+          "a": "Instructs screen readers to announce dynamic toast notifications/errors without interrupting whatever the user is currently reading.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-web-storage",
+      "orderIndex": 7,
+      "title": "Browser Storage: Cookies vs localStorage vs sessionStorage vs IndexedDB",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**`localStorage`**: ~5–10MB persistent across tabs/restarts, synchronous string-only API, JS-readable (NEVER store raw secrets safe from XSS; great for theme/draft cache). **`sessionStorage`**: ~5MB scoped **per tab** (cleared when tab closes—even duplicating a tab starts fresh!). **Cookies**: tiny ~4KB limit, sent automatically on EVERY matching HTTP request (hurts static asset bandwidth unless cookie-less CDN domain used!), supports **`HttpOnly`**, **`Secure`**, **`SameSite`**. **`IndexedDB`**: asynchronous gigabyte-scale object store for offline PWAs! Production pitfall: calling `localStorage.setItem` in Safari Private Mode or full quota throws synchronously (`QuotaExceededError`)—always wrap in `try/catch`!",
+      "codeSnippet": "try {\n  localStorage.setItem('graspvox_theme', dark ? 'dark' : 'light');\n} catch { /* Safe fallback if quota full or storage disabled! */ }",
+      "spokenScript": "I choose browser storage based on lifecycle, size, and security boundaries. localStorage persists roughly 5MB per origin synchronously—ideal for theme preferences or local UI caches, though vulnerable to XSS if holding secrets. sessionStorage isolates transient state per single browser tab. Cookies cap at 4KB and ride along automatically on HTTP requests, making HttpOnly Secure SameSite cookies best for refresh tokens, while IndexedDB handles large offline structured datasets asynchronously.",
+      "crossQuestions": [
+        {
+          "q": "Do two open tabs of `http://localhost:5173` share `localStorage` vs `sessionStorage`?",
+          "a": "Both tabs share `localStorage` (listen via `window.addEventListener(\"storage\", ...)` to sync logout across tabs!); each tab gets an isolated `sessionStorage`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does sending 3KB Cookies on every image/JS fetch hurt performance?",
+          "a": "Browsers transmit full cookie headers on every matching origin request; keep cookie payloads minimal (just session ID / refresh token).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why wrap every `localStorage.getItem/setItem` in `try/catch`?",
+          "a": "Strict enterprise/private browser policies or full storage throw synchronous exceptions that crash React mounts if uncaught.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-cors-browser-security",
+      "orderIndex": 8,
+      "title": "Same-Origin Policy, CORS Preflight & Browser Security (XSS, Clickjacking)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "**Same-Origin Policy (SOP):** Two URLs share an Origin ONLY when **Scheme + Host + Port** all match (`http://localhost:5173` != `http://localhost:8080`!). SOP lets browsers embed cross-origin `<img>`/`<script>`, yet blocks JS `fetch()` from reading cross-origin responses unless the server explicitly permits via **CORS (`Access-Control-Allow-Origin`)**. Defend against **XSS** (React escapes `{text}` automatically; never blindly inject HTML/markdown via `dangerouslySetInnerHTML` without DOMPurify!) and **Clickjacking** (prevent malicious iframes hiding your buttons using `X-Frame-Options: DENY` or CSP `frame-ancestors 'none'`). Production pitfall: setting `target=\"_blank\"` on untrusted external links without `rel=\"noopener noreferrer\"` on older browsers exposed `window.opener` tabnabbing!",
+      "codeSnippet": "// Cross-Origin check:\n// https://graspvox.vercel.app -> https://api.graspvox.com = DIFFERENT ORIGIN (Needs CORS!)\n// CSP defense: Content-Security-Policy: default-src 'self'; frame-ancestors 'none';",
+      "spokenScript": "Same-Origin Policy requires scheme, host, and port to match before JavaScript can read network responses, so decoupled Vercel frontends calling Spring Boot APIs require server-granted CORS headers and OPTIONS preflight support. On the frontend security side, I prevent XSS by keeping dynamic text inside escaped JSX rather than dangerouslySetInnerHTML, and prevent Clickjacking using CSP frame-ancestors.",
+      "crossQuestions": [
+        {
+          "q": "What triggers a CORS `OPTIONS` Preflight vs a \"Simple Request\"?",
+          "a": "GET/POST with plain form/text content-types skip preflight; `application/json`, `Authorization` headers, `PUT/PATCH/DELETE` trigger preflight `OPTIONS`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "If CORS blocks a request in Chrome DevTools, did the request STILL hit the backend server?",
+          "a": "For Simple Requests (`POST` text), YES the backend already ran and browser merely hid the response! For Preflighted requests (`Authorization` + JSON), `OPTIONS` blocked the real `POST` before it fired.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Stored XSS vs Reflected XSS vs DOM-based XSS?",
+          "a": "Stored persists malicious script in DB (comments/bio); Reflected bounces payload straight off URL query in server HTML; DOM-based injects purely via client JS reading `location.search`/`innerHTML`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-http-caching-cdn",
+      "orderIndex": 9,
+      "title": "HTTP Caching (Cache-Control, ETag, Immutable Assets) & HTTP/2",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Configure 2 completely different cache policies on static SPAs (like Vercel builds!): **(1) Hashed assets (`/assets/index-o8CWcuS0.js`)**: `Cache-Control: public, max-age=31536000, immutable` (cache 1 full year—zero revalidation because filename hash changes automatically on every deploy!); **(2) Entry `index.html`**: `Cache-Control: no-cache` (MUST revalidate via **`ETag` / `304 Not Modified`** on every visit so users always load the newest asset manifest!). **HTTP/2** multiplexes multiple CSS/JS streams concurrently over **1 TCP connection** with HPACK header compression. Production pitfall: caching `index.html` with `max-age=86400` causes returning users to run stale JS bundles crashing against updated backend APIs!",
+      "codeSnippet": "# Production SPA Cache Rules:\n# /index.html          -> Cache-Control: no-cache (always check ETag -> 304 if unchanged!)\n# /assets/*-[hash].js  -> Cache-Control: public, max-age=31536000, immutable",
+      "spokenScript": "Fast web apps combine HTTP/2 multiplexed connections with split Cache-Control policies. Because Vite appends content hashes onto compiled JS and CSS bundles, those hashed assets safely get public immutable 1-year caching, while index.html gets no-cache with ETag validation—returning a tiny 304 Not Modified when unchanged yet guaranteeing every new deployment delivers updated script references immediately.",
+      "crossQuestions": [
+        {
+          "q": "Does `Cache-Control: no-cache` mean \"never store in browser cache\"?",
+          "a": "NO! Tricky naming: `no-store` means never save to disk (banking receipts); `no-cache` saves it yet requires quick `ETag`/`If-None-Match` server revalidation (`304`) before reusing!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why did HTTP/1.1 encourage domain sharding/CSS sprites whereas HTTP/2 discourages it?",
+          "a": "HTTP/1.1 capped ~6 TCP connections per domain (Head-of-Line blocking); HTTP/2 multiplexes dozens of parallel streams cleanly over ONE TCP connection.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What problem did **HTTP/3 (QUIC)** solve over HTTP/2?",
+          "a": "Replaces TCP with UDP-based QUIC so a single dropped wireless packet stops stalling ALL multiplexed HTTP/2 streams at the OS TCP layer.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-browser-networking",
+      "orderIndex": 10,
+      "title": "What Happens When You Type a URL (DNS -> TLS -> HTTP -> Render)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Walk cleanly from keystroke to first pixel: (1) Browser checks DNS cache -> OS cache -> Resolver -> Root/TLD/Authoritative DNS to resolve IP; (2) TCP 3-way handshake (`SYN -> SYN-ACK -> ACK`); (3) **TLS 1.3** handshake (1-RTT asymmetric certificate verify + symmetric session key agreement); (4) Browser sends `GET / HTTP/2` -> Server/CDN responds `index.html`; (5) Browser parses HTML/CSS -> builds DOM/CSSOM/Render Tree -> Layout/Paint/Composite + executes deferred JS fetching JSON APIs! Preconnect (`<link rel=\"preconnect\" href=\"...\">`) warms DNS+TCP+TLS early for Google Fonts / backend APIs!",
+      "codeSnippet": "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" />\n<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin />",
+      "spokenScript": "From hitting Enter to pixels on screen, the browser first resolves the IP through layered DNS caches, opens a TCP three-way handshake, and completes a TLS 1.3 handshake to verify identity and establish encrypted session keys. It then sends the HTTP GET request; as HTML streams back, the Critical Rendering Path builds DOM and CSSOM trees concurrently, runs Layout, Paint, and Composite passes, and executes deferred JavaScript.",
+      "crossQuestions": [
+        {
+          "q": "How can you speed up DNS + TCP + TLS setup for a cross-origin API or Font host?",
+          "a": "Add `<link rel=\"preconnect\" href=\"https://api.example.com\" />` in `<head>` so handshake finishes before JS even calls `fetch()`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How did TLS 1.3 cut handshake latency compared to TLS 1.2?",
+          "a": "TLS 1.3 completes encrypted key exchange in 1 round-trip (1-RTT, or 0-RTT on session resumption) instead of TLS 1.2's 2-RTT.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `crossorigin` doing on `<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>`?",
+          "a": "Font files fetch over anonymous CORS mode; without `crossorigin`, Chrome opens a second duplicate non-CORS connection instead of reusing the preconnected socket!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-tailwind-css-arch",
+      "orderIndex": 11,
+      "title": "Modern CSS Architecture: Tailwind CSS v4, CSS Variables & Dark Mode",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Utility-first CSS (Tailwind CSS v4) scans JSX at build time and emits ONLY the tiny CSS utilities actually referenced (~7KB gzipped total!), eliminating dead CSS append-only bloat and global class naming collisions. Pair with CSS Custom Properties (`--bg-surface: #FFFFFF; .dark { --bg-surface: #131916 }`) for instant 0-JS theme switching and `@media (prefers-reduced-motion: reduce)` for accessibility! Production pitfall: constructing Tailwind class names dynamically (`className={\"bg-\" + color + \"-500\"}`) breaks Tailwind's static tree-shaker because the full literal string never appears in source!",
+      "codeSnippet": "/* BAD: Tailwind static scanner won't generate `bg-${status}-500`! */\n/* GOOD: Map variants cleanly to complete static strings: */\nconst BADGE_CLASSES = { ok: 'bg-emerald-50 text-emerald-700', warn: 'bg-amber-50 text-amber-700' };",
+      "spokenScript": "Tailwind CSS scans component markup statically at build time and compiles a tiny stylesheet containing solely the utilities used, completely avoiding dead CSS accumulation across team changes. For dark mode and dynamic visual states, I toggle a root dark class or CSS custom properties, respect prefers-reduced-motion for accessibility, and always write complete literal class strings in lookup maps so static tree-shaking never strips dynamic variants.",
+      "crossQuestions": [
+        {
+          "q": "Why does Tailwind fail if you write `text-${isErr ? \"red\" : \"green\"}-600`?",
+          "a": "Tailwind regex-scans static source files at build time without evaluating JS; always write complete full class tokens `isErr ? \"text-red-600\" : \"text-green-600\"`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why wrap `@keyframes` transitions cleanly inside `@media (prefers-reduced-motion: reduce)`?",
+          "a": "Users with vestibular motion sensitivity configure OS reduced-motion preferences; disabling slides/bounces prevents physical discomfort.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Tailwind `@apply` overuse vs reusable React Components?",
+          "a": "Overusing `@apply` recreates custom stylesheet bloat; extracting React UI components (`<Button />`, `<Badge />`) reuses markup AND styles cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "hcb-media-forms-browser",
+      "orderIndex": 12,
+      "title": "Native Browser Capabilities: IntersectionObserver, Forms & Web Workers",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Use modern native APIs before adding heavy npm dependencies: **`IntersectionObserver`** detects element visibility asynchronously off main thread (lazy-loading images, infinite scroll sentinels, active TOC highlighting at 0 scroll-jank!); **`ResizeObserver`** adapts canvas/charts to container resizing cleanly; **`<dialog>`** / native constraint validation + `FormData` simplify forms; **`Web Workers`** run heavy JSON exports, syntax parsing, or crypto off the UI thread! Production pitfall: attaching heavy logic to `window.onscroll` fires 60+ times/second on main thread, whereas `IntersectionObserver` fires strictly at threshold crossings.",
+      "codeSnippet": "// Zero-jank Infinite Scroll trigger using native IntersectionObserver:\nuseEffect(() => {\n  const io = new IntersectionObserver(([entry]) => {\n    if (entry.isIntersecting) loadMoreTopics();\n  }, { rootMargin: '200px' }); // Prefetch 200px before reaching bottom!\n  if (sentinelRef.current) io.observe(sentinelRef.current);\n  return () => io.disconnect();\n}, []);",
+      "spokenScript": "Before installing heavy UI packages, I reach for native browser observers that run cleanly off the main scroll loop. IntersectionObserver lets infinite scroll prefetches and lazy image loading fire strictly when sentinels cross viewport margins with zero scroll-event jank, ResizeObserver handles responsive charts, and Web Workers isolate heavy client parsing off the UI thread so interactions stay responsive.",
+      "crossQuestions": [
+        {
+          "q": "What does `rootMargin: \"200px\"` on `IntersectionObserver` achieve?",
+          "a": "Triggers prefetch 200px BEFORE the user physically hits the bottom of the list so next-page items load seamlessly without loading spinners!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can a Web Worker touch `document.getElementById()` or `window`?",
+          "a": "No! Web Workers have zero access to the DOM and communicate asynchronously via `postMessage` / `onmessage`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `loading=\"lazy\"` on `<img>` do natively?",
+          "a": "Defers downloading off-screen below-the-fold images automatically without any JS (remember NEVER set `loading=\"lazy\"` on above-the-fold hero LCP images!).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "hcbp-1",
+      "title": "Fix Layout Thrashing Inside a DOM Height Sync Loop",
+      "difficulty": "Medium",
+      "prompt": "Fix this code causing N synchronous layouts: `cards.forEach(c => { const h = c.offsetHeight; c.style.minHeight = (h + 16) + \"px\"; });`",
+      "hint": "Separate into two passes: read ALL `offsetHeight`s first into an array, THEN apply all `style.minHeight` writes (or use `requestAnimationFrame`).",
+      "solution": "const heights = Array.from(cards, (c) => c.offsetHeight);\nrequestAnimationFrame(() => {\n  cards.forEach((c, i) => { c.style.minHeight = `${heights[i] + 16}px`; });\n});"
+    },
+    {
+      "id": "hcbp-2",
+      "title": "Implement Responsive 2D Card Grid With Truncated Code Safety",
+      "difficulty": "Easy",
+      "prompt": "Write CSS for an auto-responsive card grid where wide inner `<pre>` elements scroll horizontally instead of stretching cards wider than mobile screens.",
+      "hint": "Combine `grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr))` with `min-width: 0` on `.card` and `overflow-x: auto` on `pre`.",
+      "solution": ".grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1rem; }\n.card { min-width: 0; }\n.card pre { overflow-x: auto; max-width: 100%; }"
+    },
+    {
+      "id": "hcbp-3",
+      "title": "Build Accessible Custom Modal Dialog Wrapper",
+      "difficulty": "Easy",
+      "prompt": "Write JSX attributes and Escape key handler for a WCAG-friendly dialog.",
+      "hint": "Add `role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"...\"`, `Escape` `keydown` cleanup, and focusable close button with `aria-label`.",
+      "solution": "useEffect(() => {\n  const onKey = (e) => e.key === 'Escape' && onClose();\n  window.addEventListener('keydown', onKey);\n  return () => window.removeEventListener('keydown', onKey);\n}, [onClose]);\n// Render: <div role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"dlg-title\">...</div>"
+    },
+    {
+      "id": "hcbp-4",
+      "title": "Write IntersectionObserver Prefetch Hook for Infinite Feeds",
+      "difficulty": "Medium",
+      "prompt": "Trigger `onReachBottom()` cleanly when a bottom sentinel becomes visible within `250px`.",
+      "hint": "Observe `sentinelRef.current` with `{ rootMargin: \"250px\" }` and disconnect on unmount.",
+      "solution": "useEffect(() => {\n  const el = sentinelRef.current;\n  if (!el) return;\n  const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) onReachBottom(); }, { rootMargin: '250px' });\n  io.observe(el);\n  return () => io.disconnect();\n}, [onReachBottom]);"
+    },
+    {
+      "id": "hcbp-5",
+      "title": "Configure Production HTTP Cache Headers (Vercel / Nginx Style)",
+      "difficulty": "Easy",
+      "prompt": "Specify exact `Cache-Control` rules for `/index.html` vs `/assets/*.js` in a Vite SPA.",
+      "hint": "Hashed assets get `max-age=31536000, immutable`; `index.html` gets `no-cache`.",
+      "solution": "# /index.html -> Cache-Control: no-cache, must-revalidate\n# /assets/*   -> Cache-Control: public, max-age=31536000, immutable"
+    },
+    {
+      "id": "hcbp-6",
+      "title": "Safe Cross-Tab Logout Sync Using `storage` Event",
+      "difficulty": "Easy",
+      "prompt": "When a user clicks Sign Out in Tab A removing `graspvox_jwt`, immediately sign out Tab B too.",
+      "hint": "Listen to `window.addEventListener(\"storage\", (e) => { if (e.key === TOKEN_KEY && !e.newValue) ... })`.",
+      "solution": "useEffect(() => {\n  const onSync = (e) => { if (e.key === 'graspvox_jwt_v2' && !e.newValue) setUser(null); };\n  window.addEventListener('storage', onSync);\n  return () => window.removeEventListener('storage', onSync);\n}, []);"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "hcbq-1",
+      "question": "Which script attribute downloads in parallel AND executes strictly in source order AFTER HTML parsing finishes?",
+      "options": [
+        "async",
+        "defer",
+        "blocking inline",
+        "preload"
+      ],
+      "correctAnswer": "defer",
+      "explanation": "`defer` preserves execution order and runs cleanly before `DOMContentLoaded`."
+    },
+    {
+      "id": "hcbq-2",
+      "question": "Animating which pair of CSS properties runs purely on the GPU Compositor thread with zero Layout/Paint cost?",
+      "options": [
+        "width and margin-left",
+        "top and left",
+        "transform and opacity",
+        "height and box-shadow"
+      ],
+      "correctAnswer": "transform and opacity",
+      "explanation": "Skipping Layout and Paint gives smooth 60fps/120fps transitions."
+    },
+    {
+      "id": "hcbq-3",
+      "question": "What CSS property on Flex/Grid child items prevents long `<pre>` blocks from overflowing container width?",
+      "options": [
+        "z-index: 99",
+        "min-width: 0",
+        "position: static",
+        "display: inline"
+      ],
+      "correctAnswer": "min-width: 0",
+      "explanation": "Flex and Grid items default to `min-width: auto`; setting `0` allows inner overflow scrolling."
+    },
+    {
+      "id": "hcbq-4",
+      "question": "Why might `<div style=\"z-index: 9999\">` STILL render underneath a sibling card with `z-index: 2`?",
+      "options": [
+        "CSS ignores z-index above 100",
+        "Its parent created a new isolated Stacking Context (via `transform`, `opacity < 1`, or lower `z-index`)",
+        "DOM only stacks odd numbers",
+        "Flexbox reverses z-index"
+      ],
+      "correctAnswer": "Its parent created a new isolated Stacking Context (via `transform`, `opacity < 1`, or lower `z-index`)",
+      "explanation": "Child `z-index` values only compete inside their nearest enclosing Stacking Context."
+    },
+    {
+      "id": "hcbq-5",
+      "question": "What does `Cache-Control: no-cache` on `index.html` instruct the browser to do?",
+      "options": [
+        "Never store index.html on disk at all",
+        "Store it yet ALWAYS revalidate with the server (`ETag` -> `304`) before reusing, ensuring fresh JS hashes after deploys",
+        "Disable JavaScript caching globally",
+        "Delete cookies"
+      ],
+      "correctAnswer": "Store it yet ALWAYS revalidate with the server (`ETag` -> `304`) before reusing, ensuring fresh JS hashes after deploys",
+      "explanation": "`no-store` forbids saving; `no-cache` enforces fresh ETag validation."
+    },
+    {
+      "id": "hcbq-6",
+      "question": "Why should `100dvh` replace `100vh` for full-screen mobile layouts?",
+      "options": [
+        "100vh fails on desktop Chrome",
+        "100dvh dynamically adjusts for mobile Safari/Chrome shrinking URL bars so bottom buttons stay unclipped",
+        "100dvh converts px to rem",
+        "CSS Grid forbids vh"
+      ],
+      "correctAnswer": "100dvh dynamically adjusts for mobile Safari/Chrome shrinking URL bars so bottom buttons stay unclipped",
+      "explanation": "Classic `100vh` uses largest bar-hidden viewport height, cutting off fixed footers when the mobile URL bar appears."
+    },
+    {
+      "id": "hcbq-7",
+      "question": "Difference between `localStorage` and `sessionStorage` when duplicating/opening a second tab on the same origin?",
+      "options": [
+        "Identical sharing across tabs",
+        "`localStorage` is shared across all same-origin tabs persistently; `sessionStorage` stays isolated per single tab",
+        "`sessionStorage` sends data automatically in HTTP headers",
+        "`localStorage` deletes on page refresh"
+      ],
+      "correctAnswer": "`localStorage` is shared across all same-origin tabs persistently; `sessionStorage` stays isolated per single tab",
+      "explanation": "`sessionStorage` clears cleanly when that individual tab closes."
+    },
+    {
+      "id": "hcbq-8",
+      "question": "What happens if you place a plain `<button>` (missing `type=\"button\"`) inside a `<form>` for a toggle action?",
+      "options": [
+        "Nothing happens on click",
+        "HTML defaults `<button>` inside `<form>` to `type=\"submit\"`, accidentally submitting/reloading the form",
+        "React throws TypeError",
+        "Focus rings disappear"
+      ],
+      "correctAnswer": "HTML defaults `<button>` inside `<form>` to `type=\"submit\"`, accidentally submitting/reloading the form",
+      "explanation": "Always add `type=\"button\"` onto non-submit buttons."
+    },
+    {
+      "id": "hcbq-9",
+      "question": "Which pair of URLs shares the **Same Origin** with `https://graspvox.com:443/dashboard`?",
+      "options": [
+        "http://graspvox.com/dashboard",
+        "https://api.graspvox.com/dashboard",
+        "https://graspvox.com/skills",
+        "https://graspvox.com:8080/skills"
+      ],
+      "correctAnswer": "https://graspvox.com/skills",
+      "explanation": "Same-Origin requires identical scheme (`https`), host (`graspvox.com`), and port (`443`)."
+    },
+    {
+      "id": "hcbq-10",
+      "question": "Why does writing Tailwind classes dynamically via `bg-${color}-500` fail in production builds?",
+      "options": [
+        "CSS forbids hyphens",
+        "Tailwind extracts static literal strings at build time—partial interpolated class names never get generated",
+        "React strips template strings",
+        "Vite removes colors"
+      ],
+      "correctAnswer": "Tailwind extracts static literal strings at build time—partial interpolated class names never get generated",
+      "explanation": "Map variants to complete literal utility class strings."
+    },
+    {
+      "id": "hcbq-11",
+      "question": "What is **Layout Thrashing** in browser DOM scripting?",
+      "options": [
+        "Using CSS Grid inside Flexbox",
+        "Interleaving DOM style writes immediately followed by geometric reads (`offsetHeight`) inside a loop, forcing synchronous Reflow every step",
+        "Adding `defer` onto script tags",
+        "Using `loading=\"lazy\"`"
+      ],
+      "correctAnswer": "Interleaving DOM style writes immediately followed by geometric reads (`offsetHeight`) inside a loop, forcing synchronous Reflow every step",
+      "explanation": "Batch all DOM reads first, then execute DOM writes together."
+    },
+    {
+      "id": "hcbq-12",
+      "question": "Why NEVER put `loading=\"lazy\"` on your primary above-the-fold hero banner image?",
+      "options": [
+        "Browsers refuse rendering lazy PNGs",
+        "It delays fetching the hero image until JS/layout settles, hurting LCP (Largest Contentful Paint)",
+        "SVG ignores lazy loading",
+        "It doubles cookie size"
+      ],
+      "correctAnswer": "It delays fetching the hero image until JS/layout settles, hurting LCP (Largest Contentful Paint)",
+      "explanation": "Keep above-the-fold LCP images eager (`fetchpriority=\"high\"`), and lazy-load only below-the-fold images."
+    }
+  ]
+}

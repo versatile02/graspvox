@@ -1,0 +1,726 @@
+{
+  "id": "sql-dbms",
+  "slug": "sql-dbms",
+  "name": "SQL, PostgreSQL & DBMS",
+  "paths": [
+    "java-full-stack",
+    "backend"
+  ],
+  "orderIndex": 6,
+  "description": "Normalization (1NF-BCNF), Keys, JOINs, GROUP BY/HAVING, CTEs, Window Functions, B-Tree & Composite Indexes, EXPLAIN ANALYZE, ACID, Isolation Levels, and Deadlocks.",
+  "topics": [
+    {
+      "id": "sql-normalization-denorm",
+      "orderIndex": 1,
+      "title": "Normalization (1NF to BCNF) & Strategic Denormalization",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Normalization prevents insert, update, and delete anomalies by splitting redundant data: **1NF** (atomic cells, no repeating comma-separated lists), **2NF** (1NF + every non-key attribute depends on the WHOLE composite key, no partial dependency), **3NF** (2NF + no transitive dependencies: non-key column shouldn't depend on another non-key column), **BCNF** (every determinant is a candidate key). Production pitfall: over-normalizing analytics/reporting tables across 9 joins kills read latency—we selectively denormalize read-heavy snapshot columns (e.g., copying `price_at_purchase` on `order_items` so catalog price updates don't rewrite historical invoices!).",
+      "codeSnippet": "-- 3NF vs Intentional Snapshot Denormalization:\nCREATE TABLE order_items (\n    id UUID PRIMARY KEY,\n    order_id UUID REFERENCES orders(id),\n    product_id UUID REFERENCES products(id),\n    unit_price_snapshot NUMERIC(10,2) NOT NULL -- Intentional! Keeps old invoice immutable!\n);",
+      "spokenScript": "Normalization eliminates update and deletion anomalies cleanly: 1NF guarantees atomic columns, 2NF removes partial dependencies on composite primary keys, 3NF removes transitive dependencies between non-key columns, and BCNF ensures every determinant is a candidate key. In real OLTP systems, I design schemas cleanly to 3NF first, then strategically denormalize snapshots where immutable history or read-heavy dashboards demand zero extra joins—like storing unit_price_snapshot right inside order_items.",
+      "crossQuestions": [
+        {
+          "q": "Give a concrete example violating 2NF?",
+          "a": "A join table `(order_id, product_id, qty, product_name)`—`product_name` depends only on `product_id`, not the full `(order_id, product_id)` composite key.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Give an example violating 3NF?",
+          "a": "`employees(id, dept_id, dept_name)`—`dept_name` depends transitively on `dept_id`, not `employees.id`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When is JSONB in PostgreSQL better than adding 5 sparse lookup tables?",
+          "a": "When storing variable custom attributes or quiz metadata (`skills.content_json`) whose keys evolve dynamically without per-key foreign keys.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-keys-constraints",
+      "orderIndex": 2,
+      "title": "Database Keys (Primary, Foreign, Composite, Candidate & Unique) + Referential Integrity",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**Candidate Key** is any minimal column set uniquely identifying a row; **Primary Key** is the chosen candidate key (NOT NULL + UNIQUE, auto-indexed); **Foreign Key** enforces referential integrity to a parent PK/UNIQUE key (`ON DELETE RESTRICT` vs `CASCADE`); **Composite Key** combines 2+ columns (`UNIQUE (user_id, skill_slug, topic_id)`). Production pitfall: PostgreSQL automatically indexes `PRIMARY KEY` and `UNIQUE` constraints, yet does **NOT** automatically create an index on child **FOREIGN KEY** columns—always index FK columns explicitly or parent deletes/joins run full table scans!",
+      "codeSnippet": "CREATE TABLE user_progress (\n    id UUID PRIMARY KEY,\n    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n    skill_slug VARCHAR(120) NOT NULL,\n    topic_id VARCHAR(150) NOT NULL,\n    CONSTRAINT uk_user_skill_topic UNIQUE (user_id, skill_slug, topic_id)\n);\nCREATE INDEX idx_progress_user ON user_progress(user_id); -- Index child FKs explicitly!",
+      "spokenScript": "Candidate keys uniquely identify rows, and we promote one as the Primary Key while guarding business uniqueness like emails with UNIQUE constraints and composite constraints across multi-column invariants. Foreign keys enforce referential integrity directly inside PostgreSQL so orphan records cannot sneak in through buggy API code. Importantly, Postgres auto-indexes primary and unique keys, not child foreign key columns—so I always create explicit indexes on high-traffic FK columns.",
+      "crossQuestions": [
+        {
+          "q": "UUIDv4 vs Auto-Increment `BIGSERIAL` Primary Keys?",
+          "a": "BIGSERIAL is compact (8 bytes) and sequential for zero B-Tree page fragmentation; UUIDv4 prevents ID enumeration and works across distributed nodes, though UUIDv7 restores monotonic sequential locality!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Surrogate Key vs Natural Key?",
+          "a": "Natural keys like `email` or `SSN` can change over time causing expensive FK cascades; immutable surrogate `id` PKs keep joins stable.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does `UNIQUE` constraint allow multiple `NULL` rows in PostgreSQL?",
+          "a": "Yes (unless `UNIQUE NULLS NOT DISTINCT` in Postgres 15+), because SQL treats NULL as unknown (`NULL != NULL`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-joins-deep",
+      "orderIndex": 3,
+      "title": "SQL JOINs Mastery (INNER, LEFT, RIGHT, FULL OUTER & SELF JOIN)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "**INNER JOIN** returns strictly matching rows from both tables. **LEFT JOIN** preserves all left rows with `NULL` placeholders on unmatched right columns—also enabling anti-joins (`WHERE right.id IS NULL` to find users with ZERO quiz attempts!). **FULL OUTER JOIN** keeps unmatched rows on both sides. **SELF JOIN** links a table to itself (employee -> manager hierarchy!). Production pitfall: filtering a nullable right-table column in `WHERE` (`WHERE q.accuracy > 80`) turns a `LEFT JOIN` secretly back into an `INNER JOIN` because NULLs fail `> 80`! Move right-table conditions into the `ON` clause (`LEFT JOIN ... ON ... AND q.accuracy > 80`)!",
+      "codeSnippet": "-- Find all users AND their latest quiz if >80% (keeps users with 0 attempts via ON filter!)\nSELECT u.name, q.skill_slug, q.accuracy_percent\nFROM users u\nLEFT JOIN quiz_attempts q\n  ON q.user_id = u.id AND q.accuracy_percent > 80;",
+      "spokenScript": "INNER JOIN keeps strictly matching intersections, whereas LEFT JOIN preserves every row from the left table and fills missing right-side columns with NULL—which also lets us find missing relations like inactive users using WHERE right.id IS NULL. A classic SQL trap is putting right-table predicates inside WHERE after a LEFT JOIN; doing so drops all NULL-padded rows and accidentally downgrades it to an INNER JOIN unless that condition sits inside the ON clause.",
+      "crossQuestions": [
+        {
+          "q": "How do you query an Employee + Manager Name from a single `employees(id, name, manager_id)` table?",
+          "a": "`SELECT e.name, m.name AS manager FROM employees e LEFT JOIN employees m ON e.manager_id = m.id;` (SELF JOIN).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does PostgreSQL execute JOINs internally?",
+          "a": "Query planner picks between Nested Loop Join (small/indexed lookups), Hash Join (large unsorted equality joins), or Merge Join (pre-sorted ranges).",
+          "aHinglish": ""
+        },
+        {
+          "q": "`LEFT JOIN + WHERE right.id IS NULL` vs `NOT IN (subquery)`?",
+          "a": "NEVER use `NOT IN` if the subquery can return ANY `NULL` row—`x NOT IN (1, NULL)` evaluates to UNKNOWN/empty for EVERYTHING! Use `NOT EXISTS` or `LEFT JOIN ... IS NULL`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-groupby-having",
+      "orderIndex": 4,
+      "title": "Execution Order: WHERE vs GROUP BY vs HAVING",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Logical SQL evaluation order is NOT top-to-bottom (`SELECT` runs nearly LAST!): `FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> DISTINCT -> ORDER BY -> LIMIT`. Because `WHERE` runs **before** grouping, it filters raw individual rows early (exploiting indexes!). `HAVING` runs **after** `GROUP BY`, filtering aggregated groups (`HAVING AVG(accuracy) < 60`). Production pitfall: putting non-aggregated conditions like `HAVING user_id = ...` instead of `WHERE user_id = ...` scans & groups the entire table first before throwing groups away!",
+      "codeSnippet": "SELECT skill_slug, COUNT(*) AS attempts, ROUND(AVG(accuracy_percent), 1) AS avg_acc\nFROM quiz_attempts\nWHERE attempted_at >= NOW() - INTERVAL '30 days' -- Filter raw rows FIRST!\nGROUP BY skill_slug\nHAVING AVG(accuracy_percent) < 60;              -- Filter weak aggregated groups AFTER!",
+      "spokenScript": "SQL executes logically starting from FROM and JOIN, then WHERE to discard non-matching rows before grouping, then GROUP BY and HAVING on group aggregates, and finally SELECT, ORDER BY, and LIMIT. That explains why WHERE cannot reference column aliases from SELECT or aggregate functions like COUNT, and why any condition on non-aggregated columns should stay in WHERE rather than HAVING so indexes filter rows before grouping starts.",
+      "crossQuestions": [
+        {
+          "q": "Why does PostgreSQL reject `SELECT dept, name, COUNT(*) FROM emp GROUP BY dept`?",
+          "a": "Every non-aggregated column in `SELECT` (`name`) must appear inside `GROUP BY`, otherwise its value per group is ambiguous.",
+          "aHinglish": "CTE ke andar DENSE_RANK() OVER (ORDER BY salary DESC) lagakar rnk = 2 filter karo (ties cleanly handle hote hain), ya subquery se MAX(salary) < (SELECT MAX(salary)...) nikalo."
+        },
+        {
+          "q": "Difference between `COUNT(*)` and `COUNT(column_name)`?",
+          "a": "`COUNT(*)` counts every row including NULLs; `COUNT(col)` ignores rows where `col IS NULL`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can you use a `SELECT` alias inside `ORDER BY`?",
+          "a": "Yes! Because `ORDER BY` executes AFTER `SELECT` in SQL's logical order (unlike `WHERE`).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "SQL upar-se-neeche execute nahi hota! Pehle FROM/JOIN chalta hai, phir WHERE individual rows filter karta hai, phir GROUP BY buckets banata hai, phir HAVING un aggregated buckets ko filter karta hai, aur end mein SELECT, ORDER BY, LIMIT chalte hain. SUM/COUNT kabhi WHERE mein mat likho.",
+      "spokenScriptHinglish": "SQL execution order mein WHERE GROUP BY se pehle raw rows filter karta hai, aur HAVING GROUP BY ke baad aggregated buckets ko filter karta hai. Isliye aggregates sirf HAVING mein lag sakte hain, WHERE mein nahi."
+    },
+    {
+      "id": "sql-cte-subqueries",
+      "orderIndex": 5,
+      "title": "Subqueries vs Common Table Expressions (CTEs) & Correlated Traps",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "**CTEs (`WITH step AS (...)`)** break multi-step reporting queries into readable named blocks—and `WITH RECURSIVE` traverses arbitrary-depth org trees or category paths cleanly! **Correlated Subqueries** reference an outer column (`WHERE salary > (SELECT AVG(salary) FROM emp WHERE dept = e.dept)`), which can re-execute once per outer row if unoptimized; rewriting via CTEs + `JOIN` or **Window Functions** runs in a single linear pass! Production pitfall: in Postgres < 12, CTEs acted as optimization fences blocking predicate pushdown; Postgres 12+ inlines non-recursive CTEs automatically unless `MATERIALIZED` is specified.",
+      "codeSnippet": "WITH user_avgs AS (\n    SELECT skill_slug, AVG(accuracy_percent) AS avg_acc\n    FROM quiz_attempts\n    WHERE user_id = :uid\n    GROUP BY skill_slug\n)\nSELECT skill_slug, avg_acc FROM user_avgs WHERE avg_acc < 60;",
+      "spokenScript": "Common Table Expressions let us compose complex reporting SQL step by step using readable WITH blocks instead of deeply nested subqueries, and WITH RECURSIVE solves tree hierarchies like org charts or comments directly in SQL. I prefer CTEs plus joins or window functions over correlated subqueries, because correlated subqueries can degrade into row-by-row nested execution on large tables.",
+      "crossQuestions": [
+        {
+          "q": "`EXISTS (SELECT 1 ...)` vs `IN (SELECT id ...)`?",
+          "a": "`EXISTS` short-circuits immediately on the first matching row and handles NULLs safely; prefer `EXISTS`/`NOT EXISTS` over `IN`/`NOT IN` for subqueries.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When would you force `WITH step AS MATERIALIZED (...)` in PostgreSQL 12+?",
+          "a": "When an expensive CTE calculation is referenced multiple times in the outer query and you want it computed strictly once.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are the two parts of a `WITH RECURSIVE` CTE?",
+          "a": "A non-recursive **anchor member** combined via `UNION ALL` with a **recursive member** referencing the CTE name until 0 rows return.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-window-functions",
+      "orderIndex": 6,
+      "title": "Window Functions: ROW_NUMBER, RANK, DENSE_RANK & LEAD/LAG",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "`GROUP BY` collapses rows into 1 summary row per group; **Window Functions (`OVER (PARTITION BY ... ORDER BY ...)`)** compute rankings, running totals, or previous-row comparisons while preserving every original row! Classic Top-N-Per-Group (`2nd highest salary per dept`): **`ROW_NUMBER()`** = `1, 2, 3, 4` (unique); **`RANK()`** = `1, 1, 3, 4` (leaves gaps on ties); **`DENSE_RANK()`** = `1, 1, 2, 3` (no gaps!). `LAG()` / `LEAD()` inspect adjacent rows without slow self-joins. Production pitfall: you CANNOT write `WHERE ROW_NUMBER() OVER (...) = 1` directly—wrap the window query inside a CTE first, then filter in outer `WHERE`!",
+      "codeSnippet": "-- Top 2 highest salaries per department (handles ties cleanly with DENSE_RANK!):\nWITH ranked AS (\n    SELECT name, department, salary,\n           DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS rnk\n    FROM employees\n)\nSELECT name, department, salary FROM ranked WHERE rnk <= 2;",
+      "spokenScript": "Unlike GROUP BY which collapses multiple rows into one summary row, Window Functions calculate aggregates, rankings, or neighbor comparisons across partitions while retaining individual row details. Know the three ranking distinctions clearly: ROW_NUMBER assigns unique sequential IDs, RANK leaves gaps after ties like 1, 1, 3, and DENSE_RANK assigns 1, 1, 2—making DENSE_RANK my go-to for \"Nth highest salary per department\" inside a CTE because SQL forbids window calls directly in WHERE.",
+      "crossQuestions": [
+        {
+          "q": "How do you calculate a 7-day moving average or running sum in SQL?",
+          "a": "`SUM(amount) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `LAG(col, 1)` and `LEAD(col, 1)`?",
+          "a": "`LAG` peeks backwards at the previous row inside the partition; `LEAD` peeks forward at the next row (great for tracking streak gaps or session durations!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why wrap Window Functions inside a CTE before filtering `WHERE rnk = 1`?",
+          "a": "Window functions execute during `SELECT`, AFTER `WHERE`, so outer queries must filter the computed rank.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-indexing-btree",
+      "orderIndex": 7,
+      "title": "Indexing Internals (B-Tree), Composite Prefix Rule & Covering Indexes",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Without an index, `WHERE email = ?` executes an $O(N)$ **Sequential Scan** across every disk page. A PostgreSQL **B-Tree Index** maintains a balanced sorted search tree ($O(log N)$, typically 3–4 disk hops across 100M rows!) pointing to heap tuple TIDs. **Composite Leftmost Prefix Rule:** `CREATE INDEX idx ON orders(user_id, status, created_at)` speeds up `(user_id)`, `(user_id, status)`, and `(user_id, status, created_at)`—NOT `(status)` alone! PostgreSQL **Covering Index (`INCLUDE (name)`)** enables **Index-Only Scans** without touching the main table heap at all. Production pitfall: wrapping an indexed column in a function (`WHERE LOWER(email) = ...`) disables standard B-Tree indexes silently unless you build an expression index (`CREATE INDEX ON users(LOWER(email))`)!",
+      "codeSnippet": "CREATE INDEX idx_attempts_user_skill ON quiz_attempts(user_id, skill_slug);\nCREATE INDEX idx_users_lower_email ON users(LOWER(email)); -- Expression index!\n-- Partial index (tiny & ultra-fast!):\nCREATE INDEX idx_jobs_pending ON jobs(run_at) WHERE status = 'PENDING';",
+      "spokenScript": "Database indexes trade extra write overhead and storage for logarithmic O(log N) B-Tree search instead of full O(N) sequential table scans. On multi-column composite indexes, column order follows the Leftmost Prefix Rule—so an index on (user_id, status) serves user_id alone or both together, yet cannot jump directly to status alone. In PostgreSQL, I also leverage functional indexes for case-insensitive lookups, partial indexes for sparse hot subsets like status = PENDING, and INCLUDE covering columns for Index-Only Scans.",
+      "crossQuestions": [
+        {
+          "q": "When do indexes HURT performance and should be dropped?",
+          "a": "On write-heavy tables (every INSERT/UPDATE/DELETE must update every index B-Tree), tiny tables (<few hundred rows where Seq Scan wins), or ultra-low-cardinality booleans (unless Partial Index!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `LIKE '%java%'` (leading wildcard) bypass a standard B-Tree index?",
+          "a": "B-Tree sorts prefixes alphabetically from left to right; use PostgreSQL GIN trigram index (`pg_trgm`) or `tsvector` for substring/full-text search.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Clustered Index (InnoDB PK / SQL Server) vs PostgreSQL Heap + Secondary B-Tree?",
+          "a": "MySQL InnoDB stores table rows physically inside the Primary Key B-Tree; PostgreSQL stores tuples in an unordered Heap with all B-Trees pointing to page offsets (`TID`), avoiding secondary index PK bloat.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-explain-analyze",
+      "orderIndex": 8,
+      "title": "Query Tuning with EXPLAIN ANALYZE",
+      "priority": "High-Frequency",
+      "difficulty": "Advanced",
+      "roundType": "Coding",
+      "concept": "`EXPLAIN` shows the PostgreSQL Query Planner's *estimated* plan; **`EXPLAIN (ANALYZE, BUFFERS)`** actually runs the query (wrap DML inside `BEGIN; ... ROLLBACK;`!) and prints **actual execution time**, rows scanned/discarded, and shared cache hits vs disk reads! Red flags to hunt: `Seq Scan` with huge `Rows Removed by Filter`, giant gap between `rows=...` estimate and `actual rows=...` (stale `ANALYZE` statistics!), or `Sort Method: external merge Disk` (`work_mem` spill!). Production pitfall: testing slow queries on a 50-row local database misleads you completely—Postgres chooses `Seq Scan` intentionally on 50 rows even when indexes exist!",
+      "codeSnippet": "EXPLAIN (ANALYZE, BUFFERS)\nSELECT * FROM quiz_attempts\nWHERE user_id = '550e8400-e29b-41d4-a716-446655440000'\nORDER BY attempted_at DESC LIMIT 20;\n-- Look for: \"Index Scan\" / \"Index Only Scan\" instead of \"Seq Scan\" + \"Sort\"",
+      "spokenScript": "Whenever an API endpoint slows down, I inspect the live query using EXPLAIN (ANALYZE, BUFFERS) inside PostgreSQL to compare estimated versus actual row counts, spot unexpected Seq Scans discarding thousands of filtered rows, or catch external disk sorts. Note that on tiny dev tables Postgres rightfully ignores indexes via Seq Scan, so accurate query tuning requires realistic row volumes and fresh table statistics via ANALYZE.",
+      "crossQuestions": [
+        {
+          "q": "Index Scan vs Index-Only Scan vs Bitmap Index Scan?",
+          "a": "Index Scan jumps between index & heap row by row; Index-Only Scan skips heap completely if columns are in `INCLUDE`; Bitmap Index Scan sorts heap page IDs first when matching moderate subsets (5–15% of table) to read disk sequentially.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why might PostgreSQL ignore an index even on a 1M-row table?",
+          "a": "Low selectivity (query fetches >15–20% of rows), type mismatch (`varchar` vs `int` cast), leading wildcard `LIKE`, or stale `pg_statistic` solved by `ANALYZE table_name;`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does `BUFFERS: shared hit` vs `read` tell you?",
+          "a": "`hit` means served cleanly from PostgreSQL shared RAM buffer pool; `read` hit physical OS disk!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-acid-properties",
+      "orderIndex": 9,
+      "title": "ACID Properties Internals (WAL, MVCC & Constraints)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "**Atomicity** (all statements in a transaction succeed or ALL roll back via undo/abort state), **Consistency** (constraints, FKs, CHECKs, triggers stay valid before & after TX), **Isolation** (concurrent transactions appear serialized cleanly without corrupting intermediate reads—powered in Postgres by **MVCC** snapshots!), **Durability** (once `COMMIT` returns OK, changes survive power crashes immediately thanks to sequential **WAL — Write-Ahead Logging** fsynced BEFORE lazy heap page flushes!). Production pitfall: disabling `synchronous_commit` for fake benchmark speed trades away Durability on power loss!",
+      "codeSnippet": "BEGIN;\nUPDATE accounts SET balance = balance - 500 WHERE id = 1 AND balance >= 500;\nUPDATE accounts SET balance = balance + 500 WHERE id = 2;\nCOMMIT; -- Sequential WAL fsync guarantees Durability immediately!",
+      "spokenScript": "ACID guarantees transactional integrity in relational databases. Atomicity ensures multi-step writes succeed as one unit or roll back together. Consistency guarantees database constraints like foreign keys and unique rules remain valid. Isolation shields concurrent sessions from each other's uncommitted work using MVCC snapshots. Finally, Durability relies on PostgreSQL's Write-Ahead Log—WAL records flush sequentially to disk before COMMIT returns success so data survives crashes cleanly.",
+      "crossQuestions": [
+        {
+          "q": "How does PostgreSQL **MVCC** let readers read without blocking concurrent writers?",
+          "a": "Every row stores `xmin`/`xmax` transaction IDs; writers append new row versions while readers cleanly inspect the snapshot valid when their transaction started (`readers never block writers, writers never block readers`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What cleanup task does PostgreSQL `autovacuum` perform for MVCC?",
+          "a": "Reclaims dead old row tuples left behind by updates/deletes (`xmin/xmax` obsolete) and prevents transaction ID wraparound.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why append to WAL sequentially BEFORE updating random B-Tree data pages?",
+          "a": "Sequential disk appends are orders of magnitude faster than flushing scattered random 8KB B-Tree pages synchronously on every commit.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-isolation-levels",
+      "orderIndex": 10,
+      "title": "Transaction Isolation Levels (Dirty, Non-Repeatable & Phantom Reads)",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "Theory",
+      "concept": "Concurrency anomalies: **Dirty Read** (reading another TX's uncommitted write that later rolls back), **Non-Repeatable Read** (re-reading the SAME row inside 1 TX sees updated values committed midway), **Phantom Read** (re-running a `WHERE` range query sees newly inserted matching rows!). 4 SQL levels: `READ UNCOMMITTED` (PostgreSQL maps silently to Read Committed—NO dirty reads!), **`READ COMMITTED`** (Postgres default — each SQL statement sees latest commits, yet allows non-repeatable reads), **`REPEATABLE READ`** (TX sees one frozen snapshot from TX start; rejects concurrent conflicting writes with serialization error!), **`SERIALIZABLE`** (Postgres SSI—strict serial behavior!). Production pitfall: doing `balance = getBalance(); balance -= 100; save(balance)` under `READ COMMITTED` loses money silently under concurrent requests—do atomic SQL `SET balance = balance - 100 WHERE balance >= 100` or `@Version`/Isolation!",
+      "codeSnippet": "-- Atomic SQL update works safely even at default READ COMMITTED!\nUPDATE wallets SET balance = balance - :amt\nWHERE user_id = :uid AND balance >= :amt; -- Returns 0 rows affected if insufficient!",
+      "spokenScript": "Isolation levels balance correctness against concurrency overhead. Read Committed—PostgreSQL's default—prevents Dirty Reads yet sees new commits between statements inside the same transaction, permitting non-repeatable reads. Repeatable Read gives a transaction a consistent point-in-time MVCC snapshot throughout, while Serializable uses Predicate Locking to detect conflicts as if transactions ran serially. In financial or inventory counters under Read Committed, I always avoid read-modify-write in Java and use atomic SQL updates or Optimistic @Version locking.",
+      "crossQuestions": [
+        {
+          "q": "In PostgreSQL `REPEATABLE READ`, can Phantom Reads still occur?",
+          "a": "Surprisingly, PostgreSQL's MVCC `REPEATABLE READ` snapshot actually prevents Phantom Reads too! (Though write-skew across two different rows still requires `SERIALIZABLE` or `FOR UPDATE`).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is \"Write Skew\" anomaly?",
+          "a": "Two doctors check `on_call_count >= 2` concurrently under Snapshot Isolation, both sign off simultaneously, leaving 0 doctors on call—only `SERIALIZABLE` or explicit locking stops it!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How should Spring Boot apps handle `40001 serialization_failure` on `SERIALIZABLE` transactions?",
+          "a": "Retry the idempotent `@Transactional` operation cleanly with a bounded retry loop.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-deadlocks-db",
+      "orderIndex": 11,
+      "title": "Database Deadlocks, Row Locks & Deadlock Prevention",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Transaction 1 updates Row A then requests lock on Row B; Transaction 2 updates Row B then requests lock on Row A—both block forever! PostgreSQL's deadlock detector runs after `deadlock_timeout` (1s) and aborts ONE victim transaction (`SQLSTATE 40P01: deadlock detected`) so the other proceeds cleanly. Prevent DB deadlocks via: (1) Lock/update multiple rows in consistent **ascending PK order**, (2) Keep transactions tiny & short, and (3) Index foreign keys (unindexed FK deletes lock full child tables!). Production pitfall: holding long transactions while waiting on user input or HTTP calls multiplies lock overlap windows.",
+      "codeSnippet": "-- Always lock batches in sorted PK order to prevent deadlocks:\nSELECT * FROM accounts WHERE id IN (:id1, :id2) ORDER BY id ASC FOR UPDATE;",
+      "spokenScript": "Database deadlocks occur when two concurrent transactions acquire row locks in opposite sequences—each waiting forever for the other to commit. PostgreSQL detects the wait graph cycle after deadlock_timeout and kills one victim transaction cleanly with SQLSTATE 40P01. I prevent DB deadlocks systematically by keeping transactions ultra-short, sorting batch updates by ascending primary key ID before locking via SELECT FOR UPDATE, and indexing foreign key columns.",
+      "crossQuestions": [
+        {
+          "q": "Does `SELECT` acquire row locks that block `UPDATE` in PostgreSQL?",
+          "a": "No! Standard MVCC `SELECT` never blocks writers; only explicit `SELECT ... FOR UPDATE / FOR SHARE` or concurrent `UPDATE/DELETE` on the same row contend on row locks.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `LOCK TABLE` / `ALTER TABLE ADD COLUMN` sometimes stall a busy production app?",
+          "a": "DDL acquires `ACCESS EXCLUSIVE` lock, queuing behind an old long-running analytics `SELECT`—and blocking EVERY subsequent normal `SELECT` behind the DDL lock queue!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `lock_timeout` best practice before running production migrations?",
+          "a": "Set `SET lock_timeout = '3s'` in Flyway migrations so DDL fails fast cleanly instead of queueing behind slow queries and taking down the site!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-vs-nosql",
+      "orderIndex": 12,
+      "title": "SQL (PostgreSQL) vs NoSQL (MongoDB / Redis) Architectural Trade-offs",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Choose **PostgreSQL (SQL)** when data is relational with strict invariants, joins, complex aggregations, and multi-row ACID guarantees (fintech, bookings, e-commerce, user progress—plus Postgres JSONB handles semi-structured fields!). Choose **MongoDB** for high-write polymorphic document catalogs accessed mainly by aggregate root ID, and **Redis** for sub-ms ephemeral caching, rate limits, leaderboards, and queues. Production pitfall: picking NoSQL prematurely on a relational SaaS forces painful application-level manual joins and broken cross-collection consistency later!",
+      "codeSnippet": "// PostgreSQL handles relational invariants AND flexible semi-structured JSONB in ONE DB!\nskills (id UUID, slug VARCHAR UNIQUE, content_json TEXT/JSONB)",
+      "spokenScript": "I default to PostgreSQL for core transactional domains because strong ACID guarantees, foreign keys, joins, window functions, and JSONB support cover 90 percent of product workloads cleanly without splitting consistency across databases. I bring in specialized NoSQL intentionally—Redis for sub-millisecond cache, rate-limit counters, and queues, or MongoDB when throughput and schema polymorphism center strictly on self-contained aggregate documents.",
+      "crossQuestions": [
+        {
+          "q": "Can PostgreSQL perform well at billion-row scale?",
+          "a": "Yes—with proper B-Tree indexing, time-range partitioning, read replicas, connection pooling (PgBouncer), or horizontal sharding (Citus).",
+          "aHinglish": "Haan! PostgreSQL ka JSONB column type relational tables ke saath flexible JSON store, query aur GIN-index karne deta hai."
+        },
+        {
+          "q": "Why shouldn't Redis replace PostgreSQL as primary durable database?",
+          "a": "Redis lives in RAM; even with AOF/RDB persistence, losing RAM/lagged AOF drops recent commits and lacks relational joins/constraints.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does BASE mean in distributed NoSQL?",
+          "a": "Basically Available, Soft-state, Eventual consistency—trading immediate cross-node consistency for partition availability and horizontal write throughput.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "SQL (PostgreSQL, MySQL) strict tables, foreign keys, complex JOINs aur strong ACID transactions deta hai. NoSQL (MongoDB JSON documents, Redis key-value) flexible schema aur easy horizontal scaling deta hai. Dono projects mein use karne se aapko strong real-world edge milta hai!",
+      "spokenScriptHinglish": "PostgreSQL jaise SQL databases strict schema, JOINs aur ACID transactions ke liye best hain (jaise ReachInbox mein outbox/emails ke liye), jabki MongoDB flexible evolving documents ke liye aur Redis ultra-fast queues aur rate-limiting ke liye use hota hai."
+    },
+    {
+      "id": "sql-upsert-cte-dml",
+      "orderIndex": 13,
+      "title": "PostgreSQL Power Queries: UPSERT (ON CONFLICT) & RETURNING",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Doing `SELECT` -> `if missing INSERT else UPDATE` in Java suffers a classic race condition causing `UniqueViolationException` under concurrent requests! PostgreSQL **`INSERT ... ON CONFLICT (col) DO UPDATE SET ... RETURNING *`** performs an atomic upsert cleanly in ONE network round trip—and `RETURNING *` avoids firing a second `SELECT` after inserts/updates! Production pitfall: forgetting `EXCLUDED.column_name` inside `DO UPDATE` overwrites the row with stale constants instead of incoming values.",
+      "codeSnippet": "INSERT INTO user_progress (id, user_id, skill_slug, topic_id, mastered, updated_at)\nVALUES (:id, :uid, :slug, :tid, TRUE, NOW())\nON CONFLICT (user_id, skill_slug, topic_id)\nDO UPDATE SET mastered = EXCLUDED.mastered, updated_at = NOW()\nRETURNING *;",
+      "spokenScript": "Check-then-insert logic in application code races cleanly under concurrent requests and wastes two round trips. In PostgreSQL, I use INSERT ... ON CONFLICT DO UPDATE for atomic, race-free idempotent upserts—referencing EXCLUDED values for incoming fields—and pair mutations with RETURNING to get generated IDs or timestamps back in one database round trip.",
+      "crossQuestions": [
+        {
+          "q": "What does `EXCLUDED` represent in PostgreSQL `ON CONFLICT DO UPDATE`?",
+          "a": "The virtual row proposed for insertion that conflicted with the existing unique/primary constraint.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `DO NOTHING` and `DO UPDATE`?",
+          "a": "`DO NOTHING` silently skips conflicting rows (useful for idempotent log/event ingestion); `DO UPDATE` mutates the existing colliding row.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does `ON CONFLICT` require a UNIQUE index or constraint matching its conflict target?",
+          "a": "PostgreSQL detects conflicts atomically inside the unique index lookup.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-partitioning-views",
+      "orderIndex": 14,
+      "title": "Table Partitioning, Views vs Materialized Views & Vacuum",
+      "priority": "Tricky / Deep-Dive",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "When audit/event tables hit 100M+ rows, **Declarative Range Partitioning** (`PARTITION BY RANGE (attempted_at)`) splits one logical table into monthly physical child partitions—enabling instant old-data purging (`DROP TABLE logs_2025_01` in 1ms vs slow `DELETE` locking/vacuum bloat!) and partition pruning! A regular **VIEW** is just a saved SQL query (`0` cache); a **MATERIALIZED VIEW** caches query output physically on disk for fast dashboards (`REFRESH MATERIALIZED VIEW CONCURRENTLY`). Production pitfall: omitting a `UNIQUE` index on a Materialized View prevents `CONCURRENTLY` refresh, locking readers out while refreshing!",
+      "codeSnippet": "CREATE MATERIALIZED VIEW mv_skill_stats AS\nSELECT skill_slug, COUNT(*) AS attempts, AVG(accuracy_percent) AS avg_acc\nFROM quiz_attempts GROUP BY skill_slug;\nCREATE UNIQUE INDEX idx_mv_skill_slug ON mv_skill_stats(skill_slug);\nREFRESH MATERIALIZED VIEW CONCURRENTLY mv_skill_stats; -- Non-blocking refresh!",
+      "spokenScript": "A regular View stores only a query definition and reruns on every select, whereas a Materialized View persists heavy aggregation results on disk for sub-millisecond dashboard reads, refreshed cleanly via CONCURRENTLY once backed by a unique index. For massive time-series event tables, PostgreSQL Range Partitioning keeps active B-Trees small and lets us retire old months with an instant DROP TABLE rather than expensive DELETE plus vacuum overhead.",
+      "crossQuestions": [
+        {
+          "q": "Why is `DROP PARTITION` dramatically faster than `DELETE FROM logs WHERE created_at < ...`?",
+          "a": "`DELETE` marks millions of dead MVCC tuples creating massive disk bloat and autovacuum I/O; dropping a partition simply unlinks one file in milliseconds.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `TRUNCATE` vs `DELETE` vs `DROP`?",
+          "a": "`DELETE` is DML (row-by-row, fires triggers, logs undo/WAL, rollbackable); `TRUNCATE` deallocates whole pages quickly (DDL/fast, resets identity optionally); `DROP` deletes table structure, data, and indexes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does `UNION ALL` beat `UNION` dramatically?",
+          "a": "Always when duplicates aren't possible or don't matter—`UNION` forces an expensive sort/hash deduplication pass across both result sets!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Tricky / Deep-Dive",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sql-null-three-valued-logic",
+      "orderIndex": 15,
+      "title": "SQL Traps: NULL Three-Valued Logic, COALESCE & String/Date Pitfalls",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "SQL uses 3-valued logic: `TRUE`, `FALSE`, `UNKNOWN`. Any comparison `col = NULL` or `col != 5` evaluates to `UNKNOWN` (filtered OUT!) when `col` is `NULL`! Always use `IS NULL`, `IS NOT NULL`, or PostgreSQL **`IS DISTINCT FROM`** (`col IS DISTINCT FROM 5` treats `NULL` cleanly as != 5!). Use `COALESCE(a, b, 0)` to pick the first non-null value cleanly, and `NULLIF(divisor, 0)` to turn `0` into `NULL` safely instead of crashing with division-by-zero! Production pitfall: applying `WHERE YEAR(created_at) = 2026` breaks range indexes completely—always write sargable bounds `WHERE created_at >= '2026-01-01' AND created_at < '2027-01-01'`!",
+      "codeSnippet": "-- Prevent division by zero AND keep index sargable:\nSELECT skill_slug,\n       ROUND(SUM(score)::numeric * 100 / NULLIF(SUM(total_questions), 0), 1) AS acc\nFROM quiz_attempts\nWHERE attempted_at >= DATE '2026-01-01' AND attempted_at < DATE '2027-01-01'\nGROUP BY skill_slug;",
+      "spokenScript": "NULL in SQL represents unknown rather than zero or empty string, so equals-NULL always returns unknown and fails WHERE filters unless you use IS NULL or IS DISTINCT FROM. Two helpers I rely on daily are COALESCE for safe defaults and NULLIF to avoid division-by-zero crashes cleanly. And for date queries, I always write sargable half-open range inequalities like >= start AND < end rather than wrapping columns in functions so PostgreSQL uses timestamp indexes cleanly.",
+      "crossQuestions": [
+        {
+          "q": "Why does `NULLIF(denom, 0)` prevent division-by-zero errors?",
+          "a": "`NULLIF(0, 0)` returns `NULL`, and any number divided by `NULL` cleanly yields `NULL` instead of aborting the query!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a \"Sargable\" query?",
+          "a": "Search ARGument ABLE—keeping the indexed column naked on one side of `=`, `<`, `>=`, or prefix `LIKE 'abc%'` so B-Tree indexes can execute.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `COALESCE(a, b)` and SQL Server `ISNULL` / MySQL `IFNULL`?",
+          "a": "`COALESCE` is ANSI standard SQL supported identically across PostgreSQL, MySQL, Oracle, and accepts 2 or more fallback arguments.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "sqlp-1",
+      "title": "2nd & Nth Highest Distinct Salary Without Ties Bugs",
+      "difficulty": "Easy",
+      "prompt": "Find the 2nd highest distinct salary in each department using PostgreSQL Window Functions cleanly (even if two people tie for 1st).",
+      "hint": "Use `DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC)` inside a CTE and filter `rnk = 2`.",
+      "solution": "WITH ranked AS (\n  SELECT name, dept, salary, DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS rnk\n  FROM employees\n)\nSELECT name, dept, salary FROM ranked WHERE rnk = 2;"
+    },
+    {
+      "id": "sqlp-2",
+      "title": "Find Users Who Have Registered Yet Completed ZERO Quizzes",
+      "difficulty": "Easy",
+      "prompt": "Return `id, name, email` of every user with zero rows in `quiz_attempts`, safely avoiding `NOT IN` NULL traps.",
+      "hint": "Use `LEFT JOIN quiz_attempts q ON q.user_id = u.id WHERE q.id IS NULL` or `NOT EXISTS`.",
+      "solution": "SELECT u.id, u.name, u.email\nFROM users u\nWHERE NOT EXISTS (SELECT 1 FROM quiz_attempts q WHERE q.user_id = u.id);"
+    },
+    {
+      "id": "sqlp-3",
+      "title": "Calculate 7-Day Rolling Quiz Average Per User",
+      "difficulty": "Medium",
+      "prompt": "Compute each user's moving average `accuracy_percent` across their current attempt and up to 2 preceding attempts.",
+      "hint": "Use `AVG(accuracy_percent) OVER (PARTITION BY user_id ORDER BY attempted_at ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)`.",
+      "solution": "SELECT user_id, skill_slug, attempted_at, accuracy_percent,\n       ROUND(AVG(accuracy_percent) OVER (\n         PARTITION BY user_id ORDER BY attempted_at\n         ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\n       )::numeric, 1) AS rolling_avg_3\nFROM quiz_attempts;"
+    },
+    {
+      "id": "sqlp-4",
+      "title": "Fix Non-Sargable Date & Case Query Blocking Index",
+      "difficulty": "Medium",
+      "prompt": "Optimize `SELECT * FROM users WHERE LOWER(email) = :e AND EXTRACT(YEAR FROM created_at) = 2026;` so standard/expression indexes execute.",
+      "hint": "Rewrite year check as half-open range `created_at >= '2026-01-01' AND created_at < '2027-01-01'` and add expression index on `LOWER(email)`.",
+      "solution": "CREATE INDEX idx_users_lower_email ON users(LOWER(email));\nCREATE INDEX idx_users_created ON users(created_at);\nSELECT * FROM users\nWHERE LOWER(email) = LOWER(:e)\n  AND created_at >= TIMESTAMPTZ '2026-01-01 00:00:00+00'\n  AND created_at <  TIMESTAMPTZ '2027-01-01 00:00:00+00';"
+    },
+    {
+      "id": "sqlp-5",
+      "title": "Atomic Wallet Debit Without Race Conditions Under Read Committed",
+      "difficulty": "Medium",
+      "prompt": "Deduct `:amt` from `wallets(user_id, balance)` safely under concurrent requests ensuring balance never drops negative.",
+      "hint": "Perform single atomic conditional UPDATE checking `balance >= :amt` and check affected row count.",
+      "solution": "UPDATE wallets\nSET balance = balance - :amt\nWHERE user_id = :uid AND balance >= :amt;"
+    },
+    {
+      "id": "sqlp-6",
+      "title": "Find Consecutive Streak Days Using Window LAG()",
+      "difficulty": "Hard",
+      "prompt": "From `activity(user_id, active_date)`, detect gaps vs consecutive days using `LAG()`.",
+      "hint": "Subtract `LAG(active_date) OVER (PARTITION BY user_id ORDER BY active_date)` from `active_date`.",
+      "solution": "SELECT user_id, active_date,\n       active_date - LAG(active_date) OVER (PARTITION BY user_id ORDER BY active_date) AS days_since_prev\nFROM user_activity;"
+    },
+    {
+      "id": "sqlp-7",
+      "title": "Claim Job Queue Rows Concurrently Without Workers Colliding",
+      "difficulty": "Hard",
+      "prompt": "Let 10 Spring Boot workers pull the next 5 `PENDING` jobs from `email_jobs` concurrently without two workers picking the same job.",
+      "hint": "Use `FOR UPDATE SKIP LOCKED` inside an atomic `UPDATE ... WHERE id IN (SELECT ... LIMIT 5 FOR UPDATE SKIP LOCKED) RETURNING *`.",
+      "solution": "UPDATE email_jobs SET status = 'PROCESSING', updated_at = NOW()\nWHERE id IN (\n    SELECT id FROM email_jobs\n    WHERE status = 'PENDING' AND run_at <= NOW()\n    ORDER BY run_at ASC\n    LIMIT 5\n    FOR UPDATE SKIP LOCKED\n)\nRETURNING *;"
+    },
+    {
+      "id": "sqlp-8",
+      "title": "Delete Duplicate Email Rows Keeping Latest ID Safely",
+      "difficulty": "Medium",
+      "prompt": "Deduplicate a messy staging table `raw_leads(id, email)` keeping only the row with the highest `id` per email.",
+      "hint": "Use `ROW_NUMBER() OVER (PARTITION BY LOWER(email) ORDER BY id DESC)` inside a CTE and delete `rn > 1`.",
+      "solution": "WITH dups AS (\n  SELECT id, ROW_NUMBER() OVER (PARTITION BY LOWER(email) ORDER BY id DESC) AS rn\n  FROM raw_leads\n)\nDELETE FROM raw_leads WHERE id IN (SELECT id FROM dups WHERE rn > 1);"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "sqlq-1",
+      "question": "Which clause filters groups AFTER `GROUP BY` aggregation finishes?",
+      "options": [
+        "WHERE",
+        "HAVING",
+        "DISTINCT",
+        "ORDER BY"
+      ],
+      "correctAnswer": "HAVING",
+      "explanation": "`WHERE` filters raw rows before grouping; `HAVING` filters grouped aggregate values."
+    },
+    {
+      "id": "sqlq-2",
+      "question": "What happens if you add `AND q.score > 80` into the `WHERE` clause after a `LEFT JOIN quiz_attempts q`?",
+      "options": [
+        "Unmatched left users stay with NULLs",
+        "It implicitly turns the LEFT JOIN into an INNER JOIN, dropping all users with no matching attempts",
+        "PostgreSQL throws syntax error",
+        "Scores become 80 automatically"
+      ],
+      "correctAnswer": "It implicitly turns the LEFT JOIN into an INNER JOIN, dropping all users with no matching attempts",
+      "explanation": "NULL fails `> 80`; move right-table filters into the `LEFT JOIN ... ON` clause to preserve unmatched left rows."
+    },
+    {
+      "id": "sqlq-3",
+      "question": "For salaries `[100, 100, 90]`, what ranks does `DENSE_RANK() OVER (ORDER BY salary DESC)` output?",
+      "options": [
+        "1, 2, 3",
+        "1, 1, 3",
+        "1, 1, 2",
+        "2, 2, 1"
+      ],
+      "correctAnswer": "1, 1, 2",
+      "explanation": "`DENSE_RANK` assigns identical ranks on ties without skipping subsequent rank numbers."
+    },
+    {
+      "id": "sqlq-4",
+      "question": "Given composite B-Tree index `(user_id, skill_slug, status)`, which query CANNOT efficiently seek the index tree?",
+      "options": [
+        "WHERE user_id = ?",
+        "WHERE user_id = ? AND skill_slug = ?",
+        "WHERE status = ? (without user_id)",
+        "WHERE user_id = ? AND skill_slug = ? AND status = ?"
+      ],
+      "correctAnswer": "WHERE status = ? (without user_id)",
+      "explanation": "The Leftmost Prefix Rule requires starting from `user_id` unless a dedicated index exists on `status`."
+    },
+    {
+      "id": "sqlq-5",
+      "question": "Why can `WHERE id NOT IN (SELECT user_id FROM bans)` unexpectedly return 0 rows for ALL users?",
+      "options": [
+        "Postgres forbids NOT IN",
+        "If ANY single row in `bans.user_id` is `NULL`, `id != NULL` evaluates to UNKNOWN making the entire NOT IN false/empty",
+        "IN always runs slower than LIKE",
+        "Primary keys ignore subqueries"
+      ],
+      "correctAnswer": "If ANY single row in `bans.user_id` is `NULL`, `id != NULL` evaluates to UNKNOWN making the entire NOT IN false/empty",
+      "explanation": "Always prefer `NOT EXISTS` or `LEFT JOIN ... WHERE ... IS NULL` over `NOT IN` with nullable subqueries."
+    },
+    {
+      "id": "sqlq-6",
+      "question": "How does PostgreSQL guarantee ACID **Durability** immediately upon `COMMIT` without waiting for every B-Tree page flush?",
+      "options": [
+        "Stores everything in Redis",
+        "Sequentially writes and fsyncs changes to the Write-Ahead Log (WAL) before returning COMMIT success",
+        "Disables MVCC",
+        "Runs VACUUM FULL on every commit"
+      ],
+      "correctAnswer": "Sequentially writes and fsyncs changes to the Write-Ahead Log (WAL) before returning COMMIT success",
+      "explanation": "WAL sequential writes guarantee crash recovery even if dirty heap pages flush asynchronously later."
+    },
+    {
+      "id": "sqlq-7",
+      "question": "What is PostgreSQL's default transaction isolation level?",
+      "options": [
+        "READ UNCOMMITTED",
+        "READ COMMITTED",
+        "REPEATABLE READ",
+        "SERIALIZABLE"
+      ],
+      "correctAnswer": "READ COMMITTED",
+      "explanation": "PostgreSQL defaults to `READ COMMITTED`, preventing Dirty Reads while showing latest commits per statement."
+    },
+    {
+      "id": "sqlq-8",
+      "question": "Which anomaly occurs when re-running the same range `SELECT COUNT(*)` inside one transaction returns a higher count due to another TX committing a new row?",
+      "options": [
+        "Dirty Read",
+        "Lost Update",
+        "Phantom Read",
+        "Deadlock"
+      ],
+      "correctAnswer": "Phantom Read",
+      "explanation": "Newly inserted matching rows appearing mid-transaction are Phantom Reads."
+    },
+    {
+      "id": "sqlq-9",
+      "question": "Which statement about **B-Tree Indexes** is TRUE?",
+      "options": [
+        "Adding 15 indexes on every column makes INSERTs faster",
+        "Indexes speed up reads yet add write amplification and storage overhead on INSERT/UPDATE/DELETE",
+        "PostgreSQL automatically indexes all child Foreign Key columns",
+        "B-Tree optimizes `LIKE '%word%'` automatically"
+      ],
+      "correctAnswer": "Indexes speed up reads yet add write amplification and storage overhead on INSERT/UPDATE/DELETE",
+      "explanation": "Every mutation must maintain all table B-Trees, and PostgreSQL does NOT auto-index child foreign keys."
+    },
+    {
+      "id": "sqlq-10",
+      "question": "Why does `WHERE YEAR(created_at) = 2026` prevent using a B-Tree index on `created_at`?",
+      "options": [
+        "Integers cannot match dates",
+        "Wrapping an indexed column in a function makes the predicate non-sargable; rewrite using `>=` and `<` range bounds",
+        "YEAR() disables ACID",
+        "Postgres rejects 2026 dates"
+      ],
+      "correctAnswer": "Wrapping an indexed column in a function makes the predicate non-sargable; rewrite using `>=` and `<` range bounds",
+      "explanation": "Keep indexed columns unwrapped on one side of comparisons."
+    },
+    {
+      "id": "sqlq-11",
+      "question": "What does `SELECT ... FOR UPDATE SKIP LOCKED` enable in PostgreSQL?",
+      "options": [
+        "Disables all locks globally",
+        "Lets concurrent job workers claim non-overlapping rows without blocking each other",
+        "Deletes duplicates automatically",
+        "Speeds up GROUP BY"
+      ],
+      "correctAnswer": "Lets concurrent job workers claim non-overlapping rows without blocking each other",
+      "explanation": "Workers immediately skip already-locked rows and claim the next free jobs cleanly."
+    },
+    {
+      "id": "sqlq-12",
+      "question": "In `quiz_attempts`, how do you safely compute `score * 100 / total` without crashing if `total = 0`?",
+      "options": [
+        "COALESCE(total, 0)",
+        "score / NULLIF(total, 0)",
+        "ISNULL(total)",
+        "HAVING total != NULL"
+      ],
+      "correctAnswer": "score / NULLIF(total, 0)",
+      "explanation": "`NULLIF(total, 0)` turns `0` into `NULL`, safely producing `NULL` instead of division-by-zero."
+    },
+    {
+      "id": "sqlq-13",
+      "question": "Does a standard SQL `VIEW` cache query results on disk?",
+      "options": [
+        "Yes, automatically every 5 minutes",
+        "No — a regular VIEW reruns the query each time; only a MATERIALIZED VIEW caches results on disk",
+        "Only when indexed",
+        "Views cannot join tables"
+      ],
+      "correctAnswer": "No — a regular VIEW reruns the query each time; only a MATERIALIZED VIEW caches results on disk",
+      "explanation": "Use `MATERIALIZED VIEW` + `REFRESH MATERIALIZED VIEW CONCURRENTLY` for cached dashboards."
+    },
+    {
+      "id": "sqlq-14",
+      "question": "How does PostgreSQL MVCC allow `SELECT` queries to run while another transaction updates the table?",
+      "options": [
+        "It pauses SELECT until UPDATE finishes",
+        "Each row keeps version visibility (`xmin/xmax`), so readers inspect a clean snapshot without locking writers",
+        "It locks the whole database in Read Only mode",
+        "It copies the entire table for every user"
+      ],
+      "correctAnswer": "Each row keeps version visibility (`xmin/xmax`), so readers inspect a clean snapshot without locking writers",
+      "explanation": "MVCC ensures readers never block writers and writers never block readers."
+    },
+    {
+      "id": "sqlq-15",
+      "question": "Which command reveals ACTUAL execution timing, row misestimates, and buffer disk reads vs RAM hits in PostgreSQL?",
+      "options": [
+        "DESCRIBE TABLE",
+        "EXPLAIN (ANALYZE, BUFFERS)",
+        "SHOW INDEXES",
+        "VACUUM CHECK"
+      ],
+      "correctAnswer": "EXPLAIN (ANALYZE, BUFFERS)",
+      "explanation": "Plain `EXPLAIN` only estimates; `EXPLAIN (ANALYZE, BUFFERS)` executes and measures true timings and I/O."
+    }
+  ]
+}

@@ -1,0 +1,582 @@
+{
+  "id": "system-design-projects",
+  "slug": "system-design-projects",
+  "name": "System Design & Project Defense",
+  "paths": [
+    "java-full-stack",
+    "backend",
+    "mern"
+  ],
+  "orderIndex": 9,
+  "description": "Monolith vs Microservices, Scaling, Load Balancing, Redis Caching, Rate Limiting, Sharding vs Replication, Message Queues, CAP Theorem, API Gateway, plus full Resume Project Defense scripts.",
+  "topics": [
+    {
+      "id": "sd-monolith-microservices",
+      "orderIndex": 1,
+      "title": "Monolith vs Modular Monolith vs Microservices Trade-Offs",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "Start new products as a **Clean Modular Monolith** (strict package boundaries inside ONE Spring Boot deployable + ONE PostgreSQL DB): local method calls run in nanoseconds, ACID transactions span modules effortlessly, debugging is trivial! Split into **Microservices** ONLY when independent team scaling, disparate tech stacks (e.g. Python ML vs Java API), or isolated fault/scaling needs outweigh **distributed complexity** (network latency, eventual consistency, Sagas, distributed tracing, DevOps overhead). Production pitfall: prematurely splitting a 3-developer startup into 10 microservices creates a \"Distributed Monolith\" that deploys slowly and breaks over HTTP timeouts!",
+      "codeSnippet": "// Modular Monolith first -> Clean package/service interfaces -> Extract Microservice ONLY on bottleneck:\ncom.graspvox.api -> auth/ | skills/ | progress/ | ai/  (1 deploy, ACID TXs, zero HTTP hops!)",
+      "spokenScript": "I never jump to microservices blindly on day one because microservices trade simple in-process calls and ACID database transactions for network latency, distributed tracing, and eventual consistency headaches. I start with a well-structured Modular Monolith enforcing clean domain module boundaries, and extract a separate microservice only when concrete drivers justify it—like isolating a heavy ML worker or independently scaling a spiky ingestion pipeline.",
+      "crossQuestions": [
+        {
+          "q": "What is a \"Distributed Monolith\" anti-pattern?",
+          "a": "When microservices are so tightly coupled via synchronous REST chains and shared tables that all 8 services still have to deploy together anyway—combining the worst of both worlds!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do microservices maintain multi-step consistency without 2PC distributed DB locks?",
+          "a": "The **Saga Pattern** (Choreography via Kafka events or Orchestration) firing compensating rollback actions when downstream steps fail.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Database-per-service vs Shared database in Microservices?",
+          "a": "True microservices own private schemas/databases accessed strictly via APIs/events—never cross-service SQL joins.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-scaling-vertical-horizontal",
+      "orderIndex": 2,
+      "title": "Vertical vs Horizontal Scaling & Stateless Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "System Design",
+      "concept": "**Vertical Scaling (Scale Up)** upgrades CPU/RAM on one machine—zero code changes yet hits hardware ceilings, downtime reboots, and single-point-of-failure risk. **Horizontal Scaling (Scale Out)** runs N identical stateless instances behind a Load Balancer—unlimited elasticity and zero-downtime rolling deploys! Requirement for horizontal app scaling: keep **ZERO user session/file state on local server disk or RAM**; move sessions to stateless JWTs/Redis, progress to PostgreSQL, and uploads to S3/object storage! Production pitfall: storing uploaded images in `/app/uploads` on Render/container disks wipes them on every deploy and breaks across 2+ replicas!",
+      "codeSnippet": "Client -> HTTPS Load Balancer\n            +--> Stateless Instance 1 --+\n            +--> Stateless Instance 2 --+--> Shared PostgreSQL + Redis + S3 (0 local state!)",
+      "spokenScript": "Vertical scaling boosts a single server's CPU and RAM quickly, yet hits hard hardware limits and leaves a single point of failure. Horizontal scaling distributes load across multiple stateless instances behind a load balancer for fault tolerance and elastic growth. To scale horizontally cleanly, application servers must stay strictly stateless—keeping auth in JWTs, state in PostgreSQL or Redis, and files in object storage like S3 rather than local container disk.",
+      "crossQuestions": [
+        {
+          "q": "Why do Sticky Sessions weaken horizontal scaling?",
+          "a": "Pinning a user to one server breaks failover if that node crashes and prevents auto-scalers from rebalancing bursts evenly.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What bottlenecks hit first when you scale backend APIs from 1 to 10 instances?",
+          "a": "Database connections (`max_connections` exhausted by 10 HikariCP pools unless routed via PgBouncer) and uncached hot primary reads!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do WebSockets scale horizontally across multiple servers?",
+          "a": "Route pub/sub messages across servers using Redis Pub/Sub or Kafka backplanes so Server A delivers updates to a socket connected on Server B.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-load-balancing",
+      "orderIndex": 3,
+      "title": "Load Balancing (L4 vs L7, Algorithms & Active Health Checks)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "A Load Balancer (Nginx, AWS ALB, Cloudflare) distributes requests across healthy backend instances via **Round-Robin** (uniform identical requests), **Weighted Round-Robin** (heterogeneous instances), **Least Connections** (best when request latencies vary wildly like AI generation vs quick health checks!), or **Consistent Hashing** (for sharded caches!). **Layer 4 (TCP)** balances raw packets ultra-fast without decrypting TLS; **Layer 7 (HTTP)** terminates TLS, inspects URL paths/headers (`/api/** -> backend`, `/assets/** -> CDN`), and protects via rate limits. Production pitfall: missing `/api/health` readiness probes routes live user traffic into booting containers before Spring finishes seeding!",
+      "codeSnippet": "# L7 Reverse Proxy splits traffic cleanly + polls health checks:\n/api/*  -> Spring Boot Pool (Least Connections + GET /api/health every 10s)\n/*      -> Static React CDN",
+      "spokenScript": "Load balancers distribute client traffic across backend replicas while removing unhealthy nodes automatically via /api/health probes. Layer 4 balances fast at the TCP packet level, while Layer 7 terminates HTTPS and routes smartly by HTTP path or headers. For mixed workloads like quick DB reads alongside slower AI generation, Least Connections prevents slow requests from queuing behind already-busy servers.",
+      "crossQuestions": [
+        {
+          "q": "Active vs Passive Health Checks?",
+          "a": "Active polls `/api/health` periodically; Passive watches real traffic failures (`3 consecutive 502/timeouts`) to eject failing nodes immediately.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you make the Load Balancer itself NOT a Single Point of Failure?",
+          "a": "Deploy active-passive or active-active redundant LBs backed by floating Virtual IPs (Keepalived/VRRP) or Anycast DNS routing.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why terminate TLS (SSL) at the L7 Load Balancer instead of Tomcat?",
+          "a": "Offloads heavy RSA/TLS handshakes from JVM threads, simplifies certificate rotation in one place, and lets L7 inspect HTTP headers for caching/WAF.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-caching-redis",
+      "orderIndex": 4,
+      "title": "Caching Strategies (Cache-Aside, Write-Through, Redis TTL & Stampede)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Redis reads RAM in <1ms vs 5–50ms DB disk joins. **Cache-Aside (Lazy Loading):** App checks Redis first -> on hit returns immediately -> on miss reads PostgreSQL, sets `SETEX key (TTL + random jitter)` in Redis, returns! On updates, write DB then **delete (`DEL`)** cache key. **Write-Through:** writes DB & cache synchronously together (consistent yet caches unused writes). **Eviction:** `allkeys-lru` evicts least-recently-used keys when RAM fills. Guard 3 cache hazards: **Stampede/Thundering Herd** (add TTL jitter + single-flight mutex on hot key miss), **Penetration** (attacker spams missing IDs -> cache short-TTL negative markers/Bloom filter), **Avalanche** (avoid identical midnight expiries!). Production pitfall: caching mutable entities forever without TTL or invalidation serves ghost deleted data for weeks!",
+      "codeSnippet": "// Cache-Aside + Jitter prevents Stampede:\nString hit = redis.get(\"skill:\" + slug);\nif (hit != null) return deserialize(hit);\nSkillDto dto = dbLoad(slug);\nredis.setex(\"skill:\" + slug, 3600 + random.nextInt(300), serialize(dto)); // 1h + 0..5m jitter!",
+      "spokenScript": "For read-heavy catalogs and user lookups, Cache-Aside with Redis delivers sub-millisecond reads: check Redis first, query PostgreSQL only on misses, write back with a bounded TTL plus random jitter to prevent simultaneous expiration stampedes, and invalidate keys on updates. To guard against cache penetration from fake non-existent IDs hammering the database, I cache short-lived negative markers or filter invalid IDs before DB queries.",
+      "crossQuestions": [
+        {
+          "q": "Should writes update the cache OR delete (`DEL`) the cache key?",
+          "a": "Deleting (`DEL`) is generally safer under concurrent writes because two racing threads updating cache out-of-order leave stale values until TTL expires!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Redis single-threaded event loop: why is Redis still insanely fast (100k+ ops/sec)?",
+          "a": "Operations run purely in RAM over multiplexed epoll I/O with zero context-switching or lock contention—meaning `KEYS *` or huge O(N) Lua scripts block ALL clients!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Redis `allkeys-lru` and `volatile-lru`?",
+          "a": "`allkeys-lru` evicts any least-recently-used key when RAM fills; `volatile-lru` only evicts keys that have an explicit `EXPIRE` TTL set.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-rate-limiting",
+      "orderIndex": 5,
+      "title": "API Rate Limiting (Token Bucket, Sliding Window & Redis Atomic Limits)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Rate limiting stops brute-force logins, scraping, and runaway AI costs by returning **HTTP 429 Too Many Requests** + `Retry-After`. **Fixed Window Counter** (`100 req/min`) suffers 2x boundary bursts (`100` at 00:59 + `100` at 01:01 = `200` in 2s!). **Sliding Window Log/Counter** smooths boundaries accurately; **Token Bucket** refills tokens at rate `r` up to burst capacity `b`, allowing legitimate short bursts while capping sustained rate! In distributed multi-instance deployments, store counters atomically in Redis (Lua script) or per-user DB quotas (`users.ai_requests_today`). Production pitfall: limiting purely by client IP blocks entire university campus Wi-Fi NATs behind one IP—key expensive APIs by verified `userId`!",
+      "codeSnippet": "// Per-user quota check cleanly protects Gemini spend in Graspvox:\nif (!today.equals(user.getLastAiRequestDate())) { user.setAiRequestsToday(0); user.setLastAiRequestDate(today); }\nif (user.getAiRequestsToday() >= dailyLimit) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, \"Limit reached\");",
+      "spokenScript": "Rate limiting protects expensive downstream APIs and login endpoints from abuse by returning HTTP 429 with Retry-After headers. Fixed windows suffer double bursts across minute boundaries, so for smooth traffic control with controlled bursts I prefer Token Bucket or Sliding Window algorithms stored atomically in Redis via Lua scripts across instances—keying by authenticated userId on AI features rather than IP alone so shared campus NAT networks aren't unfairly blocked.",
+      "crossQuestions": [
+        {
+          "q": "Token Bucket vs Leaky Bucket?",
+          "a": "Token Bucket allows controlled bursts up to bucket capacity when tokens accumulated; Leaky Bucket outputs traffic at a strictly constant smooth drip rate.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do distributed Redis rate limiters use Lua scripts instead of separate `GET` + `SET`?",
+          "a": "A Lua script executes atomically inside Redis so concurrent requests across 10 servers never race between reading count and incrementing.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if Redis rate limiter goes temporarily offline—Fail Open vs Fail Closed?",
+          "a": "Auth/payments often fail closed or fall back to local JVM rate limits; non-critical read catalogs fail open with alerts so Redis blips don't cause full outage.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-replication-sharding",
+      "orderIndex": 6,
+      "title": "Database Scaling: Read Replicas vs Horizontal Sharding",
+      "priority": "High-Frequency",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "Exhaust vertical scale, indexing, caching, and **Read Replicas** BEFORE ever touching Sharding! **Replication (Primary -> Read Replicas):** all `INSERT/UPDATE/DELETE` go to Primary, streaming WAL asynchronously to N Replicas to scale reads 10x + gain HA failover. Watch **Replication Lag** causing Read-Your-Own-Writes glitches! **Sharding (Horizontal Partitioning across independent DB servers):** split huge write-saturated tables by a **Shard Key** (e.g. `hash(user_id) % N` or **Consistent Hashing** to avoid moving 90% of rows when adding a shard!). Production pitfall: picking a bad Shard Key like `country` creates a hot-spot shard (`US` 80% traffic) while cross-shard JOINs/transactions become slow!",
+      "codeSnippet": "// Exhaust BEFORE Sharding: Indexes -> Caching (Redis) -> Connection Pooling -> Read Replicas -> Partitioning -> Sharding\n// Consistent Hashing maps both Shard nodes AND keys onto a 0..2^32 ring so adding 1 node moves only ~1/N keys!",
+      "spokenScript": "To scale PostgreSQL, I exhaust indexes, Redis caching, and Read Replicas before considering Sharding. Primary-Replica setups scale read-heavy traffic horizontally by routing writes to Primary and reads to Replicas, guarding against replication lag by routing a user's immediate post-write reads back to Primary briefly. Only when single-node write throughput or storage caps out do we Shard across servers via Consistent Hashing on a balanced key like userId—avoiding cross-shard joins.",
+      "crossQuestions": [
+        {
+          "q": "How do you fix Read-Your-Own-Writes stale reads on an async Read Replica?",
+          "a": "Route reads made by that user within 3-5 seconds after their own write (or critical profile reads) straight to Primary DB.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Synchronous vs Asynchronous DB Replication trade-off?",
+          "a": "Sync guarantees zero data loss on Primary crash at higher write latency; Async keeps writes fast risking losing a few ms of uncommitted/unreplicated tail WAL on hard failover.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does naive `hash(id) % N` hurt when scaling shards from 4 to 5?",
+          "a": "Nearly every key hashes to a new remainder (`% 5 != % 4`), forcing massive 80%+ data reshuffling; **Consistent Hashing** moves only ~1/N keys!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-message-queues",
+      "orderIndex": 7,
+      "title": "Message Queues & Event-Driven Systems (Kafka vs RabbitMQ, DLQ, Idempotency)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Decouple slow or bursty side-effects (emails, PDF exports, video transcoding, analytics) by pushing events onto a queue (`202 Accepted` immediately!) while workers consume asynchronously. **RabbitMQ** (smart broker, push-based queue deleted after `ACK`, flexible routing/delayed retries); **Apache Kafka** (distributed append-only commit log retained for days, partition-ordered parallelism via Consumer Groups, replayable!). Handle poison pills cleanly: retry with exponential backoff -> route persistent failures into a **Dead Letter Queue (DLQ)** for alerting! Production pitfall: network retries cause **At-Least-Once Delivery** (duplicate messages!)—every consumer MUST be **idempotent** (`INSERT ... ON CONFLICT DO NOTHING` on `event_id`)!",
+      "codeSnippet": "// Idempotent Consumer guarantees duplicate Kafka/Queue redeliveries NEVER double-charge:\nif (processedEventRepo.existsById(event.getEventId())) return; // Safe ACK!\nprocessPayment(event);\nprocessedEventRepo.save(new ProcessedEvent(event.getEventId()));",
+      "spokenScript": "Asynchronous message queues absorb traffic spikes and keep API p95 latency fast by offloading slow tasks like emails, PDF rendering, or webhook retries to background workers. I pick RabbitMQ or Redis/BullMQ for classic task queues with delayed retries, and Apache Kafka when I need high-throughput partitioned event logs with multi-consumer replayability. Because distributed brokers guarantee at-least-once delivery, I always design consumers to be idempotent using unique event IDs and route unrecoverable failures into a Dead Letter Queue.",
+      "crossQuestions": [
+        {
+          "q": "Difference between Kafka Partition ordering and Consumer Groups?",
+          "a": "Kafka preserves strict FIFO order ONLY within a single Partition; max parallel consumers in one Consumer Group equals the topic's partition count.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is the **Transactional Outbox Pattern**?",
+          "a": "Instead of saving to Postgres AND sending a Kafka message separately (dual-write bug if Kafka fails after DB commit!), write the event into an `outbox` table inside the SAME DB transaction and relay it asynchronously!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What causes Queue Backpressure / Consumer Lag?",
+          "a": "Producers bursting faster than consumers process—fix via auto-scaling consumer workers (up to partition count), batching DB writes, or isolating slow external API calls.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-cap-theorem",
+      "orderIndex": 8,
+      "title": "CAP Theorem, PACELC & Strong vs Eventual Consistency",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "CAP states a distributed data store under a **Network Partition (`P`)** can preserve either **Consistency (`C`** — every read returns latest committed write or rejects) OR **Availability (`A`** — every non-failing node responds, possibly returning slightly stale data). Since real networks ALWAYS partition occasionally (`P` is unavoidable!), systems effectively pick **CP** (banking balances, unique usernames, seat inventory — PostgreSQL/ZooKeeper/etcd) or **AP** (social feeds, view counters, DNS, shopping carts with conflict merge — Dynamo/Cassandra). **PACELC** adds: even WITHOUT partitions (`E`), systems trade **Latency (`L`)** vs **Consistency (`C`)**! Production pitfall: claiming \"we just pick CA (Consistency + Availability)\" misses that network partitions cannot be wished away in distributed networks!",
+      "codeSnippet": "// Practical Trade-off Choice:\n// Auth, Payments, Inventory -> CP (Strong Consistency via Primary Postgres / Locking)\n// Analytics Views, Feeds, CDN -> AP / Eventual Consistency (Fast reads everywhere)",
+      "spokenScript": "Because network links between distributed nodes eventually drop packets, Network Partition tolerance is mandatory—forcing a real trade-off between CP and AP during partitions. I choose strong CP consistency for money transfers, authentication, and unique seat bookings where stale reads corrupt invariants, while choosing AP and Eventual Consistency for read-heavy social feeds, view counters, or static catalogs where high uptime and sub-10ms latency matter most.",
+      "crossQuestions": [
+        {
+          "q": "How does **Quorum (`W + R > N`)** tune consistency vs latency in Dynamo-style DBs?",
+          "a": "Across `N=3` replicas, setting `W=2, R=2` guarantees every read overlaps at least one node holding the latest write (`2 + 2 > 3`), achieving strong quorum consistency cleanly!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What does PACELC add beyond CAP?",
+          "a": "If Partition -> trade Availability vs Consistency; Else (normal operation) -> trade Latency vs Consistency.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Explain Eventual Consistency with a concrete user example?",
+          "a": "Updating a YouTube video description shows old text for 1-2 seconds on another continent's edge replica before replication converges everywhere.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "sd-api-gateway-circuit-breaker",
+      "orderIndex": 9,
+      "title": "API Gateway, Circuit Breaker Pattern (Resilience4j) & Timeouts",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "An **API Gateway** (Spring Cloud Gateway / Nginx / Kong) centralizes TLS termination, JWT verification, global rate limiting, routing, and request logging cleanly at the edge so backend services stay focused on business logic. When Service A calls flaky Service B synchronously, **Cascading Failure** strikes if Service A threads keep waiting 30s on dead Service B! A **Circuit Breaker (Closed -> Open -> Half-Open)** counts consecutive errors/slow calls: once failure threshold hits (say 50%), it trips **Open** and **fails fast in 0ms** with cached fallback for 30s before probing cautiously in **Half-Open**! Production pitfall: setting **Retries WITHOUT exponential backoff + jitter** creates a Retry Storm that finishes killing a recovering downstream DB!",
+      "codeSnippet": "// Circuit Breaker States:\n// CLOSED (normal) --failure > 50%--> OPEN (fail-fast 0ms fallback for 30s)\n//   ^                                  |\n//   +--- probes pass --- HALF-OPEN <---+ (after wait duration)",
+      "spokenScript": "An API Gateway handles cross-cutting edge concerns like TLS, routing, rate limits, and auth validation in one central layer. Inside service-to-service communication, timeouts alone aren't enough when a downstream service goes down—waiting threads pile up and trigger cascading failures. Adding a Circuit Breaker like Resilience4j trips Open on high error rates to fail fast with a graceful fallback, probing recovery via Half-Open while pairing retries with exponential backoff and jitter.",
+      "crossQuestions": [
+        {
+          "q": "Why add **random jitter** to exponential backoff retries?",
+          "a": "Without jitter, 10,000 failed clients all retry simultaneously at exactly 2s, 4s, 8s—causing synchronized DDoS waves!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is the **Bulkhead Pattern** in Resilience4j?",
+          "a": "Isolates separate thread pools or semaphores per downstream integration (just like ship hull compartments!) so a stalled AI API cannot drain the Database or Auth pool.",
+          "aHinglish": ""
+        },
+        {
+          "q": "BFF (Backend for Frontend) Pattern vs Single Generic API Gateway?",
+          "a": "BFF tailors aggregated payloads per client type (compact mobile JSON vs rich web desktop payloads) without bloated over-fetching.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "proj-spring-boot-api",
+      "orderIndex": 10,
+      "title": "Project Defense #1: Production Java Spring Boot REST API Architecture",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Project Defense",
+      "concept": "When defending a Spring Boot + PostgreSQL REST backend (like Graspvox itself!), explain **end-to-end architecture + concrete engineering decisions** rather than listing libraries: (1) Clean 3-layer separation (`Controller -> Service -> Repository`) with DTO records protecting Entities; (2) Stateless JWT + Google OIDC RSA verification (`GoogleIdTokenVerifier` checking `aud` claim); (3) Zero-waste global PostgreSQL caching for AI outputs + per-user UTC daily rate limits; (4) Unified `@RestControllerAdvice` JSON error responses and H2/MockMvc automated tests. Production pitfall: answering *\"Tell me about your project\"* by reciting CRUD endpoints instead of explaining trade-offs, bottlenecks, and security!",
+      "codeSnippet": "React SPA (Vercel) --HTTPS + Bearer JWT--> Spring Boot 3 REST API (Render Docker)\n                                                   |--> PostgreSQL (Neon: users, skills cache, progress, quiz_attempts)\n                                                   |--> Gemini API (Fallback models + Rate Limiter, ONLY on cache miss!)",
+      "spokenScript": "In my Spring Boot backend—which powers Graspvox—I designed a clean stateless REST architecture backed by PostgreSQL. Users authenticate via BCrypt email credentials or verified Google OIDC ID tokens, receiving HMAC-signed JWTs enforced in a OncePerRequestFilter. To avoid burning Gemini AI tokens on repeat requests, custom skills and Hinglish translations check a global PostgreSQL slug cache first, enforcing per-user daily rate limits only on true cache misses, while centralizing validation and errors cleanly in @RestControllerAdvice.",
+      "crossQuestions": [
+        {
+          "q": "What was the toughest bug or architectural challenge you solved in this backend?",
+          "a": "Handling deprecated/throttled AI model versions and partial progress persistence safely: I built transactional rate limiting so failed Gemini calls roll back quota consumption cleanly, paired with ordered model fallbacks and global DB caching.",
+          "aHinglish": "Passwords hamesha BCryptPasswordEncoder se hash hote hain, aur roles @PreAuthorize ya SecurityFilterChain rules se enforce hote hain."
+        },
+        {
+          "q": "How would you scale this Spring Boot + PostgreSQL backend to 100k concurrent users?",
+          "a": "Keep app instances stateless behind an L7 Load Balancer, put Redis Cache-Aside in front of `GET /api/skills`, tune HikariCP behind PgBouncer + Read Replicas for catalog reads, and move heavy AI generation onto async queues with WebSocket/SSE progress updates.",
+          "aHinglish": "SQL logging se N+1 queries pakad kar JOIN FETCH / @EntityGraph lagate hain, EXPLAIN ANALYZE se B-Tree indexes add karte hain, aur Pageable pagination use karte hain."
+        },
+        {
+          "q": "Why did you use `TEXT` / JSONB for `skills.content_json` alongside strict relational tables for `user_progress` and `quiz_attempts`?",
+          "a": "Curriculum topics/quizzes evolve dynamically per skill (fitting JSON cleanly), whereas progress tracking and quiz analytics need strict foreign keys, unique constraints (`user_id + skill_slug + topic_id`), and fast SQL aggregations.",
+          "aHinglish": "Constructor injection dependencies ko final aur immutable rakhta hai aur JUnit/Mockito unit tests bina Spring server ke chalane deta hai."
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "Java Backend interview mein aapko apni Spring Boot REST API ka full flow clear bolna aana chahiye: Request pehle JWT filter se pass hoti hai, phir @Valid DTO Controller mein check hoti hai, @Transactional Service business logic chalati hai, JpaRepository DB save karta hai, aur errors @RestControllerAdvice mein jaate hain.",
+      "spokenScriptHinglish": "Meri Spring Boot API mein strict Controller-Service-Repository layering hai. JwtAuthFilter token verify karta hai, Controller @Valid DTOs check karta hai, Service @Transactional rules chalata hai, aur @RestControllerAdvice unified JSON errors deta hai."
+    },
+    {
+      "id": "proj-reachinbox",
+      "orderIndex": 11,
+      "title": "Project Defense #2: ReachInbox Distributed Email Job Scheduler (PostgreSQL + Redis + Docker)",
+      "priority": "Must-Know",
+      "difficulty": "Advanced",
+      "roundType": "Project Defense",
+      "concept": "Defend how ReachInbox schedules and throttles thousands of future cold/transactional emails reliably across worker restarts without double-sending or banning SMTP domains: (1) **PostgreSQL** stores durable job records (`PENDING`, `PROCESSING`, `SENT`, `FAILED`) as source of truth; (2) **Redis / BullMQ Delayed Queues** trigger exact scheduled send windows with per-sender **Redis rate-limit counters** (`max N emails/hour/inbox` -> auto-reschedule excess to next hour window!); (3) **Idempotency key (`jobId`)** ensures crash recoveries never send duplicate emails; (4) **Docker Compose** isolates API, Workers, Postgres, and Redis cleanly! Production pitfall: holding delayed jobs strictly in Node/Java `setTimeout` loses ALL pending jobs on server restart!",
+      "codeSnippet": "Schedule API -> INSERT Postgres (PENDING) + Enqueue BullMQ Delayed Job (jobId)\nWorker Pulls -> Check Redis Hourly Sender Limit -> Send SMTP -> Mark SENT (Idempotent!)\n             -> If Limit Hit: Reschedule cleanly to Next Window (zero drops!)",
+      "spokenScript": "For ReachInbox, the central challenge was reliably scheduling thousands of emails across future send windows while enforcing strict per-inbox hourly rate limits and surviving server restarts. Instead of brittle in-memory timers, I used PostgreSQL as the durable job store paired with BullMQ delayed queues backed by Redis. Workers enforce per-sender hourly limits atomically in Redis—rescheduling overflow jobs cleanly to the next hour rather than dropping them—and rely on unique jobIds for idempotent crash recovery, all containerized cleanly with Docker Compose.",
+      "crossQuestions": [
+        {
+          "q": "What happens if Redis crashes or restarts midway—do scheduled emails vanish?",
+          "a": "Because jobs first persist durably in PostgreSQL, a reconciliation cron sweeps overdue `PENDING` jobs from Postgres back into BullMQ idempotently by `jobId`!",
+          "aHinglish": "Cron har minute wasteful DB polling karta hai aur sirf 1-minute accuracy deta hai. Redis ZSET exact millisecond delay par pop karta hai built-in worker locks ke saath."
+        },
+        {
+          "q": "How did you prevent two parallel workers from picking up the same email job?",
+          "a": "BullMQ uses atomic Redis Lua scripts to lock active jobs, and DB updates use conditional `WHERE status != 'SENT'` guards.",
+          "aHinglish": "DB aur Redis mein alag-alag likhne par beech mein crash aane se data mismatch ho sakta hai. Single PostgreSQL ACID transaction mein email + outbox likhne se zero data loss hota hai."
+        },
+        {
+          "q": "How would you optimize bulk CSV ingestion of 50,000 recipient emails?",
+          "a": "Stream CSV parsing in chunks, bulk-insert into PostgreSQL in batches of 1,000, and enqueue jobs in bulk (`addBulk`) without blocking the HTTP upload response.",
+          "aHinglish": "Alag GET aur INCR commands ke beech do workers race condition kar sakte hain. Redis Lua script single thread par atomically check-and-increment karta hai."
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "ReachInbox ek production-deployed distributed email scheduler hai (TypeScript, Node.js, PostgreSQL, Redis/BullMQ, React, Docker). Isme cron polling ke bajaye BullMQ Redis ZSET delays use hote hain, zero lost jobs ke liye PostgreSQL ACID Transactional Outbox hai, aur race-free rate limiting ke liye atomic Redis Lua scripts hain.",
+      "spokenScriptHinglish": "ReachInbox mein maine cron polling hatakar Redis sorted sets (BullMQ) se exact millisecond delays use kiye, PostgreSQL ACID Transactional Outbox se zero job loss guarantee kiya, aur atomic Redis Lua scripts se race-free hourly sender rate-limiting implement ki."
+    },
+    {
+      "id": "proj-book-reselling",
+      "orderIndex": 12,
+      "title": "Project Defense #3: Campus Book Reselling & Exchange Platform (MERN + JWT + Search)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Project Defense",
+      "concept": "Defend end-to-end engineering choices on a full-stack marketplace: (1) **MongoDB Schema** balancing embedded seller metadata vs referenced listings + **Compound Text/Filter Indexes** (`{ category: 1, condition: 1, price: 1 }`) for fast search & pagination; (2) **JWT Authentication & Ownership Middleware** verifying `listing.sellerId === req.user.id` before `PATCH`/`DELETE` (IDOR defense); (3) **Direct-to-Cloud Image Uploads** (Cloudinary/S3 presigned URLs so heavy photos bypass Node server RAM!); (4) **Concurrency guard** (`findOneAndUpdate({ _id, status: \"AVAILABLE\" }, { $set: { status: \"RESERVED\" } })`) so two buyers cannot purchase the same single used textbook simultaneously!",
+      "codeSnippet": "// Atomic MongoDB state transition stops double-buying ONE unique used book!\nconst claimed = await Book.findOneAndUpdate(\n  { _id: bookId, status: 'AVAILABLE' },\n  { $set: { status: 'RESERVED', buyerId: req.user.id } },\n  { new: true }\n);\nif (!claimed) return res.status(409).json({ error: 'Book already claimed!' });",
+      "spokenScript": "In the Book Reselling and Exchange platform built with the MERN stack, I focused on clean security, fast search, and concurrency correctness. Beyond JWT auth and strict seller-ownership guards on mutations, I offloaded image uploads directly to Cloudinary so Node's single-threaded event loop never bottlenecks streaming binary files. To stop two buyers from purchasing the same textbook simultaneously, checkout executes an atomic MongoDB findOneAndUpdate matching status AVAILABLE before flipping to RESERVED.",
+      "crossQuestions": [
+        {
+          "q": "Why upload images directly to Cloudinary/S3 from the frontend instead of buffering through Express?",
+          "a": "Buffering multi-MB multipart uploads inside Node bloats heap memory and blocks worker throughput; direct/signed uploads scale straight to object storage.",
+          "aHinglish": "Client-side price ya fee DevTools/Postman se tamper ho sakti hai, isliye pricing aur wallet math hamesha backend par hona chahiye."
+        },
+        {
+          "q": "How did you prevent XSS or NoSQL injection (`{ \"$ne\": null }`) in Express login/search routes?",
+          "a": "Validate strict primitive string types on inputs (Zod/Joi), sanitize/strip `$`-prefixed keys, and avoid passing raw `req.body` directly into `.find()`.",
+          "aHinglish": "Multer uploads ko seedha Cloudinary CDN par pipe kiya gaya aur MongoDB mein sirf image URL store hua taaki Express server stateless rahe."
+        },
+        {
+          "q": "How did you keep listing search snappy as catalog size grew?",
+          "a": "Added compound MongoDB indexes aligned with ESR filter/sort rules, used `.lean()` on read queries, and implemented cursor/page limits + debounced React search.",
+          "aHinglish": "Agar PostgreSQL aur Spring Boot mein rebuild karoon toh wallet debit aur exchange update ko @Transactional + SELECT FOR UPDATE row lock mein wrap karoonga."
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "Book Reselling & Exchange Platform ek full-stack MERN marketplace hai (React Vite, Tailwind, React Context, 5 Express routers, MongoDB Atlas, JWT, Cloudinary, Netlify). Isme one-click reselling auto-metadata, backend-calculated 5% platform fee, aur credit wallet ledger hai.",
+      "spokenScriptHinglish": "Ye MERN circular marketplace hai jahan React Context auth state manage karta hai aur Express ke 5 modular routers JWT middleware ke saath books, exchanges aur credit wallets handle karte hain—5% fee calculation aur Multer-Cloudinary image upload ke saath."
+    }
+  ],
+  "practice": [
+    {
+      "id": "sdp-1",
+      "title": "Design a URL Shortener (TinyURL) Architecture & Key Generation",
+      "difficulty": "Medium",
+      "prompt": "Outline schema, read/write QPS flow (100:1 read heavy), Base62 short code generation (avoiding DB collisions), and Redis Cache-Aside.",
+      "hint": "Auto-increment/Snowflake counter encoded in Base62 `[0-9a-zA-Z]` gives 0 collisions (`62^7 = 3.5 trillion` codes!), cached in Redis for `302` redirects.",
+      "solution": "1) Write: Generate unique 64-bit ID (Snowflake/DB sequence pool) -> Base62 encode -> save (short_code UNIQUE, long_url, expires_at) in Postgres + warm Redis.\n2) Read (100:1): GET /{code} -> Check Redis (sub-ms) -> miss falls back to Postgres + SETEX -> return 302 (if tracking analytics) or 301 (browser caches).\n3) Analytics: Push click event async into Kafka/Redis Stream so redirects stay <10ms."
+    },
+    {
+      "id": "sdp-2",
+      "title": "Design a Distributed Rate Limiter Using Redis Sliding Window",
+      "difficulty": "Hard",
+      "prompt": "Implement atomic rate limiting (max 60 req/min per `userId`) across 8 backend instances using a Redis Sorted Set (`ZSET`) mental model.",
+      "hint": "In a Redis pipeline/Lua: `ZREMRANGEBYSCORE` older than `now - 60s`, `ZCARD`, if `< 60` -> `ZADD now member` + `EXPIRE 60`.",
+      "solution": "// Redis Lua / Multi-step atomic logic:\ncutoff = nowMs - 60000\nredis.zremrangebyscore(key, 0, cutoff)\nif redis.zcard(key) >= 60: return 429\nredis.zadd(key, nowMs, uniqueReqId)\nredis.expire(key, 60)"
+    },
+    {
+      "id": "sdp-3",
+      "title": "Prevent Cache Stampede on Trending Homepage Key",
+      "difficulty": "Medium",
+      "prompt": "When a popular cache key expires at 00:00, 2,000 requests hit PostgreSQL simultaneously. Write 2 complementary protections.",
+      "hint": "Combine random TTL jitter + single-flight lock (`SET lockKey 1 NX EX 5`) or background refresh before expiry.",
+      "solution": "1) Add TTL jitter (3600 + rand(0..300)) so batch keys don't expire together.\n2) Single-flight mutex: First miss grabs Redis lock SET lock:k 1 NX EX 5, rebuilds cache once from Postgres, while waiters briefly sleep/retry reading newly warmed Redis key."
+    },
+    {
+      "id": "sdp-4",
+      "title": "Design Idempotent Payment Checkout API Using Transactional Outbox",
+      "difficulty": "Hard",
+      "prompt": "Prevent double charges on mobile network retries AND prevent lost Kafka \"PaymentSucceeded\" events if Kafka blips right after DB commit.",
+      "hint": "Accept `Idempotency-Key` in unique DB table + write Kafka event into `outbox` table inside the SAME `@Transactional` commit.",
+      "solution": "1) Receive Idempotency-Key -> unique constraint (user_id, idempotency_key) stores cached response.\n2) @Transactional: debit wallet + insert payments row + insert outbox_events(PENDING) atomically!\n3) Background relay polls outbox_events (or Debezium CDC) -> publishes to Kafka -> marks SENT."
+    },
+    {
+      "id": "sdp-5",
+      "title": "Design Notification System Supporting Email, Push & SMS with Retries",
+      "difficulty": "Medium",
+      "prompt": "Sketch API ingestion, user preferences check, dedicated provider queues, exponential backoff retries, and Dead Letter Queue.",
+      "hint": "Separate queues per channel (`email_q`, `push_q`, `sms_q`) so an SMS provider outage never delays password-reset emails!",
+      "solution": "API -> Notification Orchestrator (check user opt-in & rate limits) -> Fan-out per-channel Kafka/RabbitMQ queues -> Channel Workers -> Retries (10s, 60s, 5m) -> DLQ + Alert."
+    },
+    {
+      "id": "sdp-6",
+      "title": "Prepare Your 90-Second \"Toughest Technical Bug\" Behavioral Defense",
+      "difficulty": "Easy",
+      "prompt": "Draft a crisp STAR-structured response explaining Context -> Root Cause Investigation -> Clean Architectural Fix -> Measurable Outcome.",
+      "hint": "Pick a real issue from Graspvox/ReachInbox/MERN (e.g. N+1 latency, AI 503 resilience/caching, or duplicate job execution).",
+      "solution": "Situation: AI skill generation failed intermittently during model deprecations/503 spikes and re-ran costly LLM calls on duplicate requests.\nAction: Built ordered model fallback + short retry in GeminiService, added normalized-slug PostgreSQL caching BEFORE quota checks, and wrapped quota consumption in Spring @Transactional so failed calls roll back cleanly.\nResult: Cut repeat generation latency to <15ms at $0 token cost and eliminated spurious failures."
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "sdq-1",
+      "question": "When should a startup split a clean Modular Monolith into Microservices?",
+      "options": [
+        "Immediately at project setup for every CRUD entity",
+        "Only when clear organizational team scaling, independent release bottlenecks, or disparate runtime needs justify distributed complexity",
+        "Whenever PostgreSQL reaches 1,000 rows",
+        "Microservices require zero DevOps overhead"
+      ],
+      "correctAnswer": "Only when clear organizational team scaling, independent release bottlenecks, or disparate runtime needs justify distributed complexity",
+      "explanation": "Premature microservices add network latency, Saga complexity, and deployment overhead without real benefit."
+    },
+    {
+      "id": "sdq-2",
+      "question": "Why must horizontally scaled backend instances NEVER store uploaded files or sessions on local server RAM/disk?",
+      "options": [
+        "Local disk runs faster than Redis",
+        "Load balancers route user requests across multiple ephemeral instances, losing local state on failover or restarts",
+        "Java forbids disk writes",
+        "JWTs encrypt local disks"
+      ],
+      "correctAnswer": "Load balancers route user requests across multiple ephemeral instances, losing local state on failover or restarts",
+      "explanation": "Stateless instances store shared state externally in PostgreSQL, Redis, or S3."
+    },
+    {
+      "id": "sdq-3",
+      "question": "Which Load Balancer algorithm best handles workloads mixing 5ms health pings and 4-second AI calls?",
+      "options": [
+        "Random",
+        "Strict Round-Robin",
+        "Least Connections",
+        "Manual IP assignment"
+      ],
+      "correctAnswer": "Least Connections",
+      "explanation": "Least Connections steers new traffic away from servers busy holding long active connections."
+    },
+    {
+      "id": "sdq-4",
+      "question": "In Cache-Aside, why is deleting (`DEL`) a Redis cache key on write usually safer than updating it inline?",
+      "options": [
+        "Redis forbids `SET` on existing keys",
+        "Two concurrent writes can overwrite Redis out-of-order relative to DB, leaving stale cached values until TTL",
+        "`DEL` compresses PostgreSQL",
+        "Cache-Aside never expires keys"
+      ],
+      "correctAnswer": "Two concurrent writes can overwrite Redis out-of-order relative to DB, leaving stale cached values until TTL",
+      "explanation": "Cache invalidation via `DEL` forces the next reader to pull fresh committed truth cleanly."
+    },
+    {
+      "id": "sdq-5",
+      "question": "What weakness does a **Fixed Window** rate limiter (`100 req/min`) have compared to **Sliding Window / Token Bucket**?",
+      "options": [
+        "It uses too much CPU",
+        "It permits 2x burst traffic (`200` requests in 2 seconds) right straddling minute boundaries (`00:59` + `01:01`)",
+        "It blocks localhost always",
+        "It needs PostgreSQL locks"
+      ],
+      "correctAnswer": "It permits 2x burst traffic (`200` requests in 2 seconds) right straddling minute boundaries (`00:59` + `01:01`)",
+      "explanation": "Sliding Window tracks rolling recent history cleanly across window edges."
+    },
+    {
+      "id": "sdq-6",
+      "question": "Why does **Consistent Hashing** outperform `hash(key) % N` when adding a new cache or DB shard?",
+      "options": [
+        "Consistent Hashing eliminates all keys",
+        "Adding 1 server moves only ~1/N keys instead of remapping ~80%+ keys globally",
+        "Modulo `%` cannot hash strings",
+        "Consistent Hashing guarantees ACID across shards"
+      ],
+      "correctAnswer": "Adding 1 server moves only ~1/N keys instead of remapping ~80%+ keys globally",
+      "explanation": "Only neighbors on the hash ring shift, preventing massive cache misses or DB resharding storms."
+    },
+    {
+      "id": "sdq-7",
+      "question": "Why MUST message queue consumers be **Idempotent**?",
+      "options": [
+        "Kafka deletes unread messages immediately",
+        "Distributed brokers guarantee at-least-once delivery, meaning network glitches can redeliver identical events twice",
+        "Workers have no access to PostgreSQL",
+        "JSON cannot encode numbers"
+      ],
+      "correctAnswer": "Distributed brokers guarantee at-least-once delivery, meaning network glitches can redeliver identical events twice",
+      "explanation": "Track processed `eventId` keys or idempotent SQL constraints so duplicate deliveries stay safe."
+    },
+    {
+      "id": "sdq-8",
+      "question": "According to CAP Theorem, when a network Partition occurs between distributed database nodes, what two choices exist?",
+      "options": [
+        "CA (Consistency + Availability) by turning off Partitioning",
+        "CP (preserve Consistency, reject conflicting writes/reads) OR AP (stay Available, accept temporary stale/divergent reads)",
+        "Only Latency matters",
+        "Switch from SQL to HTTP/2"
+      ],
+      "correctAnswer": "CP (preserve Consistency, reject conflicting writes/reads) OR AP (stay Available, accept temporary stale/divergent reads)",
+      "explanation": "Network partitions (`P`) are physical reality in distributed systems, forcing a CP vs AP trade-off."
+    },
+    {
+      "id": "sdq-9",
+      "question": "What does a **Circuit Breaker** (`CLOSED -> OPEN -> HALF-OPEN`) prevent in microservices?",
+      "options": [
+        "SQL syntax errors",
+        "Cascading thread exhaustion across callers when a downstream service hangs/fails (by failing fast in 0ms)",
+        "Browser CORS warnings",
+        "CSS layout shifts"
+      ],
+      "correctAnswer": "Cascading thread exhaustion across callers when a downstream service hangs/fails (by failing fast in 0ms)",
+      "explanation": "Tripping Open sheds load immediately, giving failing services breathing room before Half-Open probes."
+    },
+    {
+      "id": "sdq-10",
+      "question": "What problem does the **Transactional Outbox Pattern** solve cleanly?",
+      "options": [
+        "CSS responsiveness",
+        "Eliminates dual-write inconsistency between committing a DB transaction and publishing an event to Kafka/RabbitMQ",
+        "Replaces JWT encryption",
+        "Compresses React bundles"
+      ],
+      "correctAnswer": "Eliminates dual-write inconsistency between committing a DB transaction and publishing an event to Kafka/RabbitMQ",
+      "explanation": "Saving business state and outbox event in one ACID DB commit guarantees events are never lost or orphaned."
+    },
+    {
+      "id": "sdq-11",
+      "question": "Why add **random jitter** when retrying failed downstream API requests with exponential backoff?",
+      "options": [
+        "To encrypt payloads",
+        "To spread simultaneous client retries evenly so recovering servers aren't crushed by synchronized thundering-herd spikes",
+        "To disable Circuit Breakers",
+        "To make Kafka FIFO"
+      ],
+      "correctAnswer": "To spread simultaneous client retries evenly so recovering servers aren't crushed by synchronized thundering-herd spikes",
+      "explanation": "Full jitter desynchronizes retry bursts cleanly."
+    },
+    {
+      "id": "sdq-12",
+      "question": "In a distributed Dynamo-style store with `N=3` replicas, which Write (`W`) & Read (`R`) quorum guarantees seeing the latest write?",
+      "options": [
+        "W=1, R=1",
+        "W=2, R=2 (since W + R > N)",
+        "W=1, R=2",
+        "W=0, R=3"
+      ],
+      "correctAnswer": "W=2, R=2 (since W + R > N)",
+      "explanation": "Whenever `W + R > N`, the read quorum overlaps at least one up-to-date write node."
+    }
+  ]
+}

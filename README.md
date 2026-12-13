@@ -2,52 +2,31 @@
 
 > **Grasp the concept. Speak with clarity.**
 
-Graspvox is a distraction-free, AI-assisted technical interview preparation platform designed to help developers understand core concepts deeply, rehearse concise 45–60 second spoken answers, practice hands-on coding problems, and test recall with shuffled assessments.
+Graspvox is a full-stack technical interview preparation platform designed so even a complete beginner can pick a structured Career Path, learn chronologically from foundational to advanced topics, practice crisp 45–60 second spoken interview answers, solve coding challenges, take Fisher-Yates shuffled quizzes, and track real-time readiness across PostgreSQL.
 
----
+## Monorepo Structure
 
-## Core Features
+```
+graspvox/
+├── backend/    # Java 17+ / Spring Boot 3 REST API, PostgreSQL JPA, JWT + Google Sign-In, Gemini cache
+└── frontend/   # React 18 + Vite + Tailwind CSS v4 SPA
+```
 
-- **Two Preparation Modes:**
-  - **Career Paths:** Curated tracks for **Java Full Stack**, **MERN Stack**, **Backend Developer**, **Frontend Developer**, and **AI / ML Engineer** with ordered roadmaps.
-  - **Custom Skills ("+ Prep Any Skill"):** Generate complete 4-stage modules on demand for any topic (e.g., `Docker`, `System Design`, `Redis`, `AWS`) via Gemini `gemini-3.5-flash-lite`.
-- **Full 4-Stage Learning Loop:**
-  1. **Understand:** Beginner-friendly explanations, syntax-highlighted snippets with 1-click copy, and a context-aware **AI Teacher** drawer.
-  2. **Speak:** Polished 45–60 second English interview scripts with a built-in rehearsal stopwatch and expandable **Cross-Questions & Traps**.
-  3. **Practice:** Practical interview coding and architecture challenges with hints and clean solutions.
-  4. **Test:** Fisher-Yates shuffled quizzes (both question order and answer options), instant explanations, and AI quiz generation (`Easy` / `Medium` / `Interview-Level`).
-- **EN / Hinglish Toggle & Caching:** Switch explanations, practice hints, and quiz explanations between English and Romanized Hinglish (keeping technical terms in English). Translations cache directly in `localStorage`.
-- **Readiness & Streak Tracker:** Tracks Overall Readiness %, Path Completion %, per-skill quiz accuracy, Weak Areas (`< 60%` quiz scores or unmastered Must-Know topics), daily streak, and 7-day activity history, with **Export / Import JSON** backup.
-- **30-Min Interview Simulator:** Timed mock interview mode pulling shuffled questions across populated modules.
+## Key Features
 
----
+- **5 Exhaustive Pre-Seeded Career Paths (0 AI tokens spent):**
+  1. **Java Full Stack** *(Flagship)*: Core Java → Java 8 & Multithreading → Spring Boot & REST → Spring Data JPA & Hibernate → Spring Security & JWT → SQL, PostgreSQL & DBMS → React.js Essentials → DSA Patterns → System Design & Project Defense
+  2. **Backend Developer**
+  3. **MERN Stack**
+  4. **Frontend Developer**
+  5. **AI / ML Engineer**
+- **Chronological Ordering & Rich Filters:** Topics sequenced beginner-to-advanced (`orderIndex`) and filterable by Priority (`Must-Know`, `High-Frequency`, `Tricky / Deep-Dive`), Difficulty (`Beginner`, `Intermediate`, `Advanced`), Round Type (`Theory`, `Coding`, `System Design`, `Project Defense`), and Status (`Unmastered`, `Mastered`, `Weak Areas`), plus Chronological vs. Must-Know First sorting.
+- **Zero Token Waste Architecture:** Pre-seeded modular JSON files load automatically into PostgreSQL on startup (`SeedService`). Gemini calls happen strictly on the Spring Boot backend with global PostgreSQL caching for custom skills & Hinglish translations plus per-user daily rate limiting.
+- **Auth & Guest Preview:** Browse any pre-seeded career path immediately as a guest, or sign in with **Email / Password** or **Google Sign-In** to sync progress, streaks, quiz accuracy, and AI features.
 
-## Tech Stack
+## Local Quick Start
 
-- **Frontend:** React 18, Vite 6, Tailwind CSS v4, Lucide Icons
-- **AI Integration:** Google Gemini API (`gemini-3.5-flash-lite` with strict JSON responses)
-- **Persistence:** Browser `localStorage` JSON database with Export / Import backup
-
----
-
-## Local Setup
-
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Create a `.env` file from `.env.example` and add your Google AI Studio Gemini key:
-   ```bash
-   cp .env.example .env
-   ```
-   ```env
-   VITE_GEMINI_API_KEY=your_api_key_here
-   ```
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-4. Build for production:
-   ```bash
-   npm run build
-   ```
+1. Copy `backend/.env.example` to `backend/.env` (or export environment variables for PostgreSQL, `JWT_SECRET`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`).
+2. Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=http://localhost:8080`).
+3. Start Backend: `cd backend && mvn spring-boot:run`
+4. Start Frontend: `cd frontend && npm install && npm run dev`

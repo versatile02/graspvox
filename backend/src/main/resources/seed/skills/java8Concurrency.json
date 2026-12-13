@@ -1,0 +1,651 @@
+{
+  "id": "java-8-multithreading",
+  "slug": "java-8-multithreading",
+  "name": "Java 8+ & Multithreading",
+  "paths": [
+    "java-full-stack",
+    "backend"
+  ],
+  "orderIndex": 2,
+  "description": "Functional Interfaces, Streams API internals, Optional, Thread Pools, Locks, CompletableFuture, ThreadLocal, and Java 17/21 Virtual Threads.",
+  "topics": [
+    {
+      "id": "j8-functional-lambdas",
+      "orderIndex": 1,
+      "title": "Functional Interfaces, Lambdas & Effectively Final Capture",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "A functional interface defines strictly one abstract method (SAM), guarded by `@FunctionalInterface`. Lambdas implement SAM inline via `invokedynamic` instead of generating extra `.class` files like anonymous inner classes. Built-in `java.util.function` types include `Predicate<T>`, `Function<T,R>`, `Consumer<T>`, `Supplier<T>`, and `BiFunction`. Production pitfall: lambdas capture local stack variables by value, so locals referenced inside a lambda MUST be `effectively final`—trying to increment a local `int count = 0` inside `forEach` fails to compile; use `AtomicInteger` or `.mapToInt().sum()` instead.",
+      "codeSnippet": "@FunctionalInterface\ninterface PricingRule { double apply(double base); }\n\nPredicate<User> isActive = User::isActive;\nFunction<String, String> normalize = s -> s.trim().toLowerCase();\nPricingRule vip = amt -> amt * 0.85;",
+      "spokenScript": "Functional interfaces declare one abstract method so Lambdas can supply behavior inline without verbose anonymous classes, using invokedynamic under the hood. Standard interfaces like Predicate, Function, Consumer, and Supplier cover nearly all transformation and callback patterns. Remember lambdas can only capture effectively final local variables because stack frames outlive nothing once returned; for aggregation in streams I use reductions or collectors rather than mutating outer counters.",
+      "crossQuestions": [
+        {
+          "q": "How does `this` behave inside a Lambda vs an Anonymous Inner Class?",
+          "a": "Inside an Anonymous Inner Class, `this` refers to the inner instance itself; inside a Lambda, `this` refers to the enclosing outer class.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can a `@FunctionalInterface` contain `equals(Object)` and `default` methods?",
+          "a": "Yes—any number of `default`, `static`, and `java.lang.Object` methods do not count toward the single abstract method limit.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why did Java 8 choose `invokedynamic` for Lambdas instead of anonymous classes?",
+          "a": "Anonymous classes emit `.class` files for every lambda bloating startup/Metaspace; `invokedynamic` lets the JVM link lambdas lazily as lightweight static methods.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-streams-lazy",
+      "orderIndex": 2,
+      "title": "Streams API: Lazy Evaluation, map vs flatMap & Parallel Traps",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Streams NEVER store elements or mutate the source collection; they describe a pipeline of lazy intermediate operations (`filter`, `map`, `flatMap`, `distinct`, `sorted`) evaluated element-by-element ONLY when a terminal operation (`collect`, `reduce`, `count`, `findFirst`) runs. `map` transforms 1-to-1; `flatMap` flattens nested collections (`List<List<T>> -> Stream<T>`). Production pitfall: slapping `.parallelStream()` blindly on JPA repositories or web I/O shares the single JVM global `ForkJoinPool.commonPool()`, starving unrelated HTTP requests and breaking thread-local security/transaction contexts!",
+      "codeSnippet": "Map<String, Double> avgSalaryByDept = employees.stream()\n    .filter(Employee::isActive) // Lazy\n    .collect(Collectors.groupingBy(\n        Employee::getDept,\n        Collectors.averagingDouble(Employee::getSalary)\n    ));",
+      "spokenScript": "Java Streams separate pipeline setup from execution: intermediate steps like filter and map are completely lazy and fuse into a single pass when a terminal operation like collect or findFirst triggers. For nested lists, flatMap flattens Stream<List<T>> into a single Stream<T>. In production backends, I stay cautious with parallelStream—because it shares the global ForkJoinPool commonPool across all CPU cores, running blocking DB or HTTP I/O inside it starves other endpoints.",
+      "crossQuestions": [
+        {
+          "q": "What happens if you reuse a consumed `Stream` variable?",
+          "a": "It throws `IllegalStateException: stream has already been operated upon or closed`—streams are single-use.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Which operations are stateless vs stateful intermediate operations?",
+          "a": "`filter` and `map` are stateless (stream element-by-element); `sorted` and `distinct` are stateful because they must buffer items before emitting.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When is `parallelStream()` actually beneficial?",
+          "a": "Strictly for pure CPU-bound computations over large in-memory arrays/data (N > ~10,000+) with zero blocking I/O and zero shared mutable state.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-optional",
+      "orderIndex": 3,
+      "title": "Optional Best Practices (orElse vs orElseGet Trap)",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "`Optional<T>` signals explicitly on a method return type that absence is a valid result so callers avoid accidental `NullPointerException`. Chain fluently with `.map()`, `.filter()`, and `.flatMap()` rather than calling `.isPresent()` + `.get()`. Production pitfall: `opt.orElse(expensiveDbCall())` ALWAYS executes `expensiveDbCall()` eagerly even when `Optional` IS present! Always pass a lazy lambda into `.orElseGet(() -> expensiveDbCall())` for fallback computation or API calls.",
+      "codeSnippet": "// BAD: createDefaultUser() ALWAYS runs even if user already exists!\nUser u1 = repo.findByEmail(email).orElse(createDefaultUser());\n\n// GOOD: orElseGet supplier executes ONLY when Optional is empty!\nUser u2 = repo.findByEmail(email).orElseGet(() -> createDefaultUser());",
+      "spokenScript": "Optional communicates clearly in method return signatures that a value might be absent, forcing safe handling without scattered null checks. I avoid calling isPresent followed by get, preferring functional chains like map, flatMap, and orElseThrow. One classic production bug to watch for is orElse versus orElseGet: orElse evaluates its argument eagerly even when a value already exists, whereas orElseGet takes a lazy Supplier that runs only when empty.",
+      "crossQuestions": [
+        {
+          "q": "Why should Optional NOT be used as JPA Entity fields or method arguments?",
+          "a": "Optional is not Serializable, adds heap wrapper overhead, and makes Jackson/Hibernate mapping awkward—keep it for return types only.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `Optional.of(x)` and `Optional.ofNullable(x)`?",
+          "a": "`Optional.of(null)` throws `NullPointerException` immediately; `Optional.ofNullable(null)` cleanly returns `Optional.empty()`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How does Java 9+ `ifPresentOrElse` help?",
+          "a": "Lets you provide both a present Consumer and an empty Runnable cleanly in one statement.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-threads-runnable-callable",
+      "orderIndex": 4,
+      "title": "Thread Lifecycle, Runnable vs Callable & start() vs run()",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Threads transition through `NEW -> RUNNABLE -> BLOCKED / WAITING / TIMED_WAITING -> TERMINATED`. Implement `Runnable` (`void run()`) or `Callable<V>` (`V call() throws Exception` returning a `Future<V>`) instead of extending `Thread`, because Java has single class inheritance and separating task from worker enables pooling. Production pitfall: calling `thread.run()` directly instead of `thread.start()` silently executes code synchronously on the caller thread without spawning concurrency—and calling `start()` twice throws `IllegalThreadStateException`.",
+      "codeSnippet": "Callable<String> task = () -> \"Result from \" + Thread.currentThread().getName();\ntry (ExecutorService pool = Executors.newFixedThreadPool(4)) {\n    Future<String> future = pool.submit(task);\n    System.out.println(future.get(2, TimeUnit.SECONDS));\n}",
+      "spokenScript": "A Java Thread progresses across NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, and TERMINATED states. I always implement Runnable or Callable instead of subclassing Thread so the class stays free to inherit elsewhere and tasks can run inside pooled Executors—picking Callable whenever I need return values via Future or checked exception propagation. Always launch via start() rather than calling run(), since run() executes like a plain method on the caller thread.",
+      "crossQuestions": [
+        {
+          "q": "Difference between `BLOCKED` and `WAITING` thread states?",
+          "a": "BLOCKED waits to enter a `synchronized` monitor lock held by another thread; WAITING explicitly called `wait()`, `join()`, or `LockSupport.park()`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is a Daemon thread and what happens at JVM shutdown?",
+          "a": "Background helper threads (`setDaemon(true)`, e.g. GC); the JVM exits immediately once all non-daemon user threads finish, abruptly terminating daemon threads without running `finally`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why are `Thread.stop()` and `Thread.suspend()` removed/deprecated?",
+          "a": "Force-killing a thread midway leaves shared locks unreleased and invariants corrupted; use cooperative `Thread.interrupt()` flags instead.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-sync-monitor",
+      "orderIndex": 5,
+      "title": "Synchronization, Object Monitors & wait() / notifyAll()",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Every Java object carries an intrinsic monitor lock. Entering `synchronized(obj)` acquires the lock (mutual exclusion) and flushes CPU caches on entry/exit (visibility). Inside a synchronized block, `wait()` releases the monitor and sleeps until `notifyAll()` wakes waiting threads (`Thread.sleep()` does NOT release locks!). Production pitfall: calling `if (!ready) wait()` instead of `while (!ready) wait()` breaks on spurious OS wakeups or when multiple consumers race after `notifyAll()`.",
+      "codeSnippet": "public synchronized void put(T item) throws InterruptedException {\n    while (queue.size() == capacity) {\n        wait(); // ALWAYS check inside while(), NEVER if(), to guard spurious wakeups!\n    }\n    queue.add(item);\n    notifyAll(); // Safer than notify() so wrong consumer type isn't stranded\n}",
+      "spokenScript": "Every Java object has an intrinsic monitor lock used by synchronized blocks to guarantee both mutual exclusion and happens-before memory visibility. Inside a synchronized monitor, threads coordinate using wait and notifyAll: wait releases the lock and suspends the thread cleanly, unlike sleep which keeps holding locks. In production producer-consumer patterns, I always wrap wait inside a while loop rather than an if check to guard against spurious wakeups and racing threads.",
+      "crossQuestions": [
+        {
+          "q": "Class-level lock (`static synchronized`) vs Instance-level lock (`synchronized`)?",
+          "a": "Instance lock locks on `this`; static synchronized locks on the `ClassName.class` object—threads holding instance locks do NOT block threads acquiring static class locks!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do `wait()`, `notify()`, and `notifyAll()` belong to `java.lang.Object` rather than `Thread`?",
+          "a": "Because every Java object owns an intrinsic monitor lock that multiple threads contend over—not just Thread objects.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why prefer `notifyAll()` over `notify()`?",
+          "a": "`notify()` wakes one arbitrary thread; if producers and consumers share one wait-set, waking another waiting producer can cause everyone to deadlock.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-volatile-cas",
+      "orderIndex": 6,
+      "title": "Java Memory Model: volatile, Atomics & CAS Internals",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Modern CPUs cache variables in L1/L2 core caches and compilers reorder independent instructions. `volatile` establishes a **happens-before** barrier forcing direct main-memory reads/writes so every thread sees fresh values immediately—AND forbids instruction reordering across volatile writes (critical for double-checked locking!). However, `volatile` guarantees **visibility only**, NOT atomicity for compound `count++` (read-modify-write). Use `AtomicInteger` / `LongAdder` backed by CPU lock-free **CAS (Compare-And-Swap)** instructions (`Unsafe.compareAndSetInt`) for contention-free counters. Production pitfall: relying on `volatile int count; count++;` under concurrent HTTP requests still silently loses increments!",
+      "codeSnippet": "private volatile boolean shutdownRequested = false; // Visibility guaranteed!\nprivate final AtomicLong totalRequests = new AtomicLong(0); // Lock-free CAS atomicity!\nprivate final LongAdder highThroughputHits = new LongAdder(); // Striped cells beat AtomicLong under heavy contention",
+      "spokenScript": "Because CPU cores cache fields locally, one thread updating a boolean flag may stay invisible to another thread without synchronization. volatile enforces happens-before visibility through main memory and prevents compiler instruction reordering, which makes it ideal for status flags or double-checked singletons. However, volatile never protects compound operations like count plus-plus; for atomic increments without blocking locks, I use AtomicLong or LongAdder powered by CPU Compare-And-Swap.",
+      "crossQuestions": [
+        {
+          "q": "Why use `LongAdder` instead of `AtomicLong` for high-contention metrics?",
+          "a": "Under heavy contention, AtomicLong retries CAS on one shared variable repeatedly; LongAdder stripes updates across per-thread cells and sums them only on `sum()`.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is the ABA problem in lock-free CAS?",
+          "a": "Thread 1 reads value A, gets preempted; Thread 2 changes A -> B -> A; Thread 1's CAS sees A and assumes nothing changed. Fix via `AtomicStampedReference` version stamps.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why did Java 5+ double-checked locking singletons require `volatile instance`?",
+          "a": "Without `volatile`, the JVM could reorder constructor memory allocation and publish a partially constructed object pointer before fields finished initializing!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-reentrantlock",
+      "orderIndex": 7,
+      "title": "ReentrantLock, ReadWriteLock & Explicit Locks vs synchronized",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Both `synchronized` and `ReentrantLock` are reentrant mutual-exclusion locks (the same thread holding the lock can re-enter cleanly). `ReentrantLock` adds advanced controls impossible with `synchronized`: non-blocking `tryLock(timeout)` to escape deadlocks, `lockInterruptibly()`, configurable fair queuing, and multiple `Condition` wait-sets (e.g. separate `notFull` and `notEmpty` queues). `ReentrantReadWriteLock` allows N concurrent readers while blocking only when a writer holds the lock. Production pitfall: forgetting `lock.unlock()` inside a `finally` block permanently locks out every future thread if an exception is thrown!",
+      "codeSnippet": "private final ReentrantLock lock = new ReentrantLock();\n\npublic boolean transferWithTimeout() throws InterruptedException {\n    if (!lock.tryLock(500, TimeUnit.MILLISECONDS)) return false;\n    try {\n        // critical section\n        return true;\n    } finally {\n        lock.unlock(); // MUST always live in finally!\n    }\n}",
+      "spokenScript": "For everyday mutual exclusion, synchronized is concise and JVM-optimized with automatic monitor release. I reach for ReentrantLock when I need timed tryLock to avoid blocking threads forever, interruptible lock acquisition, fairness policies, or separate Condition variables like notFull and notEmpty. Whenever using explicit locks, lock.unlock must strictly sit inside a finally block so exceptions never orphan the lock permanently.",
+      "crossQuestions": [
+        {
+          "q": "Why isn't `new ReentrantLock(true)` (Fair Lock) always enabled by default?",
+          "a": "Strict FIFO fairness forces frequent thread context switches and drops throughput dramatically compared to non-fair barging.",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does `StampedLock` beat `ReentrantReadWriteLock`?",
+          "a": "Java 8 `StampedLock` provides optimistic read modes that validate without even updating shared atomic reader counts—ideal for ultra-read-heavy in-memory state.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if a thread calls `lock()` twice without calling `unlock()` twice?",
+          "a": "Hold count increments to 2; calling `unlock()` once drops hold count to 1, leaving other threads still blocked until the second `unlock()` runs.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-deadlock-livelock",
+      "orderIndex": 8,
+      "title": "Deadlock, Livelock & Starvation — Detection & Prevention",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "A **Deadlock** requires 4 Coffman conditions simultaneously: Mutual Exclusion, Hold-and-Wait, No Preemption, and Circular Wait (Thread A holds Lock 1 wanting Lock 2; Thread B holds Lock 2 wanting Lock 1). **Livelock** occurs when two threads keep actively retrying/backing off politely without making progress; **Starvation** occurs when low-priority threads never get CPU/locks. Prevent deadlocks cleanly by **total lock ordering** (always lock smaller `accountId` first!) or `tryLock` with timeout + jitter. Production pitfall: taking `jstack <pid>` in production hangs-dumps immediately prints `Found one Java-level deadlock` with exact line numbers!",
+      "codeSnippet": "// Total Canonical Lock Ordering eliminates Circular Wait forever:\nvoid transfer(Account from, Account to, long amount) {\n    Account first = from.id() < to.id() ? from : to;\n    Account second = from.id() < to.id() ? to : from;\n    synchronized (first) {\n        synchronized (second) { /* safe! */ }\n    }\n}",
+      "spokenScript": "Deadlock happens when threads form a circular wait—Thread A holds Lock 1 waiting on Lock 2 while Thread B holds Lock 2 waiting on Lock 1. To prevent it systematically, I enforce global canonical lock ordering—such as locking accounts sorted by ascending ID—or use ReentrantLock.tryLock with timeouts and backoff. If deadlock ever strikes in staging or production, capturing a thread dump with jstack immediately exposes the circular monitors.",
+      "crossQuestions": [
+        {
+          "q": "How can Thread Pool Starvation Deadlock happen even with zero locks?",
+          "a": "When parent tasks submitted to a fixed single-tier ExecutorService call `childFuture.get()`, and all pool threads are occupied waiting for child tasks stuck behind them in the pool queue!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between Deadlock and Livelock?",
+          "a": "In Deadlock, threads are permanently BLOCKED/WAITING at 0% CPU; in Livelock, threads stay RUNNABLE burning CPU continuously reacting to each other without advancing.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you fix Livelock in retry loops?",
+          "a": "Use randomized exponential backoff jitter so two colliding threads do not retry at identical lockstep intervals.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-executor-threadpools",
+      "orderIndex": 9,
+      "title": "ExecutorService & ThreadPoolExecutor Sizing & Backpressure",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Spawning `new Thread()` per request consumes ~1MB stack memory and saturates OS context switching. `ThreadPoolExecutor` manages `corePoolSize`, `maximumPoolSize`, a `BlockingQueue` (tasks queue BEFORE scaling beyond `corePoolSize`!), `keepAliveTime`, and a `RejectedExecutionHandler`. CPU-bound pool size ~= `cores + 1`; I/O-bound ~= `cores * (1 + waitTime / computeTime)` (or Virtual Threads!). Production pitfall: convenience factories `Executors.newFixedThreadPool()` (unbounded `LinkedBlockingQueue` -> OOM under spikes) and `newCachedThreadPool()` (unbounded `Integer.MAX_VALUE` threads -> thread explosion)! Always build an explicit `ThreadPoolExecutor` with a **bounded** queue and `CallerRunsPolicy`.",
+      "codeSnippet": "ExecutorService safePool = new ThreadPoolExecutor(\n    8, 16, 60L, TimeUnit.SECONDS,\n    new ArrayBlockingQueue<>(200), // Bounded queue prevents OOM!\n    new ThreadPoolExecutor.CallerRunsPolicy() // Applies backpressure to caller!\n);",
+      "spokenScript": "Thread pools amortize thread creation cost and bound concurrency. Under the hood, ThreadPoolExecutor runs tasks up to corePoolSize first, then queues overflow into BlockingQueue, and only spins up extra threads up to maxPoolSize once the queue fills. In production, I avoid Executors.newFixedThreadPool because its unbounded queue causes OutOfMemoryError under traffic bursts; instead I configure ThreadPoolExecutor explicitly with a bounded ArrayBlockingQueue and CallerRunsPolicy for natural backpressure.",
+      "crossQuestions": [
+        {
+          "q": "Wait—why does `ThreadPoolExecutor` queue tasks BEFORE growing from `corePoolSize` to `maxPoolSize`?",
+          "a": "Standard `LinkedBlockingQueue` behavior in Java only spawns non-core threads when `queue.offer()` returns false (queue full!).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What do the 4 `RejectedExecutionHandler` policies do?",
+          "a": "`AbortPolicy` (throws RejectedExecutionException, default), `CallerRunsPolicy` (caller thread runs task, slowing producers), `DiscardPolicy` (drops silently), `DiscardOldestPolicy` (drops head of queue).",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you gracefully shut down an `ExecutorService` on Spring Boot exit?",
+          "a": "Call `shutdown()` to stop new work, wait via `awaitTermination(30s)`, then call `shutdownNow()` to interrupt remaining threads.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-completablefuture",
+      "orderIndex": 10,
+      "title": "CompletableFuture: Non-Blocking Async Composition",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Legacy `Future.get()` blocks the calling thread blindly and offers zero composition. `CompletableFuture<T>` supports non-blocking pipelines: `supplyAsync` (always pass a dedicated I/O pool!), `thenApply` (sync transform), `thenCompose` (flatMap dependent async call), `thenCombine` (fan-out/join 2 parallel calls), `allOf`, `orTimeout` (Java 9+), and `exceptionally`/`handle` error recovery. Production pitfall: calling `CompletableFuture.supplyAsync(...)` WITHOUT an Executor argument quietly runs blocking HTTP/DB calls on the tiny shared `ForkJoinPool.commonPool()`!",
+      "codeSnippet": "CompletableFuture<User> userF = CompletableFuture.supplyAsync(() -> userClient.get(id), ioPool);\nCompletableFuture<List<Order>> ordersF = CompletableFuture.supplyAsync(() -> orderClient.list(id), ioPool);\n\nDashboardDto res = userF\n    .thenCombine(ordersF, DashboardDto::new)\n    .orTimeout(1500, TimeUnit.MILLISECONDS)\n    .exceptionally(ex -> DashboardDto.degraded())\n    .join();",
+      "spokenScript": "CompletableFuture lets us run independent microservice or DB calls concurrently and compose pipelines cleanly without calling blocking get early. I use supplyAsync with a custom Executor pool—never the default ForkJoinPool for I/O—chain transformations with thenApply or thenCompose, merge independent calls with thenCombine, and protect tail latency using orTimeout and exceptionally fallbacks.",
+      "crossQuestions": [
+        {
+          "q": "`thenApply()` vs `thenCompose()`?",
+          "a": "`thenApply` maps value `T -> U` (like Stream.map); `thenCompose` flattens nested `T -> CompletableFuture<U>` (like Stream.flatMap).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `thenApply` and `thenApplyAsync`?",
+          "a": "`thenApply` runs on the thread that completed the previous stage (or caller thread if already done); `thenApplyAsync` dispatches to an Executor.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you fail gracefully if 1 of 3 non-critical futures errors inside `CompletableFuture.allOf`?",
+          "a": "Attach `.exceptionally(ex -> fallbackValue)` onto each individual future BEFORE passing them into `allOf`!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-threadlocal-context",
+      "orderIndex": 11,
+      "title": "ThreadLocal Internals & Pooled-Thread Memory Leak Trap",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "Each `Thread` maintains a `ThreadLocalMap` storing per-thread values (`SecurityContextHolder`, MDC traceId, DB transaction connection) cleanly without passing parameters down 10 methods. Entries key on a `WeakReference<ThreadLocal>` -> value is a **strong reference**. Production pitfall: web servers (Tomcat) and `ExecutorService` reuse threads forever! If you omit `threadLocal.remove()` in a `finally` block, the strong value object stays pinned in memory forever (leak) AND leaks User A's identity/MDC logs into User B's next request on that thread!",
+      "codeSnippet": "public class RequestContext {\n    private static final ThreadLocal<String> TRACE_ID = new ThreadLocal<>();\n    public static void runWithTrace(String id, Runnable work) {\n        TRACE_ID.set(id);\n        try { work.run(); }\n        finally { TRACE_ID.remove(); } // Mandatory on pooled threads!\n    }\n}",
+      "spokenScript": "ThreadLocal stores per-thread isolated state inside each Thread's internal ThreadLocalMap, which powers Spring SecurityContextHolder, @Transactional connections, and SLF4J MDC logging trace IDs. Because keys are WeakReferences while values are strong references, pooled web threads never terminate—meaning omitting ThreadLocal.remove() inside a finally block causes both memory leaks and cross-user security contamination on subsequent requests.",
+      "crossQuestions": [
+        {
+          "q": "Why do ThreadLocal keys use `WeakReference` yet memory STILL leaks?",
+          "a": "If the `ThreadLocal` instance becomes unreachable, GC clears the key, leaving an entry with key=null and strong reference value still alive inside the live pooled Thread's map until `.remove()` runs!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does `ThreadLocal` work seamlessly inside `CompletableFuture` or thread pools?",
+          "a": "No! Child/worker threads have their own maps—you must capture & propagate context explicitly (or use Java 21+ `ScopedValue` / Micrometer Context Propagation).",
+          "aHinglish": ""
+        },
+        {
+          "q": "What replaces `ThreadLocal` in modern Java 21+ Virtual Threads?",
+          "a": "`ScopedValue`—immutable, auto-bounded per scope, zero cleanup leaks, and safe with millions of virtual threads.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-synchronizers",
+      "orderIndex": 12,
+      "title": "CountDownLatch, CyclicBarrier & Semaphore Coordination",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "`CountDownLatch(N)` is a one-shot gate where main thread blocks at `await()` until worker threads invoke `countDown()` N times (great for startup health checks or parallel batch completion). `CyclicBarrier(N)` resets automatically after all N threads reach `await()` at a phase boundary. `Semaphore(permits)` caps simultaneous resource users (DB connections, rate limiters). Production pitfall: forgetting `latch.countDown()` in a `finally` block leaves `await()` hanging forever if one worker throws—always use `await(timeout, unit)`!",
+      "codeSnippet": "Semaphore downstreamLimit = new Semaphore(10); // Max 10 concurrent API calls\ndownstreamLimit.acquire();\ntry { return externalClient.call(); }\nfinally { downstreamLimit.release(); }",
+      "spokenScript": "When coordinating multiple threads without low-level wait/notify, java.util.concurrent gives us clean primitives: CountDownLatch for one-time waiting until N subtasks finish, CyclicBarrier for multi-round phased parallel algorithms where parties reset each cycle, and Semaphore to cap concurrent access to rate-limited external APIs or connections. I always place countDown or release inside finally and pass bounded timeouts to await.",
+      "crossQuestions": [
+        {
+          "q": "Key difference between `CountDownLatch` and `CyclicBarrier`?",
+          "a": "CountDownLatch counts down once and cannot reset (waiters != countDowners); CyclicBarrier resets automatically for repeated rounds and lets threads wait for each other.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Can a `Semaphore` with 1 permit act as a non-reentrant mutex?",
+          "a": "Yes, and unlike `synchronized`, a different thread CAN call `release()` on a Semaphore!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What is `Phaser`?",
+          "a": "A flexible barrier supporting dynamic registration/deregistration of parties across phases.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-java17-features",
+      "orderIndex": 13,
+      "title": "Java 17 LTS Essentials: Records, Sealed Classes & Switch Pattern Matching",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "`record` defines concise immutable data carriers (`public record UserDto(UUID id, String email) {}`) with auto-generated constructor, accessors, `equals`, `hashCode`, and `toString`—perfect for Spring DTOs! `sealed` classes/interfaces (`permits Card, Upi`) strictly constrain which subclasses can extend a hierarchy, enabling exhaustive pattern matching `switch` expressions with zero default gaps. Text blocks (`\"\"\"...\"\"\"`) keep multi-line SQL/JSON readable. Production pitfall: NEVER turn a JPA `@Entity` into a Java `record`—Hibernate requires no-arg constructors, mutable fields/setters, and proxies (`final` records break JPA)!",
+      "codeSnippet": "public sealed interface PaymentResult permits Success, Declined {}\npublic record Success(String txId) implements PaymentResult {}\npublic record Declined(String reason) implements PaymentResult {}\n\nString msg = switch (result) {\n    case Success s -> \"Paid: \" + s.txId();\n    case Declined d -> \"Failed: \" + d.reason(); // Exhaustive, no default needed!\n};",
+      "spokenScript": "Java 17 introduced production game-changers that drastically shrink boilerplate. Records model immutable DTOs and API responses cleanly with value-based equals and hashCode automatically, though we never use records for JPA entities since Hibernate needs mutable no-arg proxies. Sealed classes restrict inheritance hierarchies to an explicit permits list, allowing the compiler to verify exhaustive pattern-matching switch expressions with zero missed subtypes.",
+      "crossQuestions": [
+        {
+          "q": "Can a Java `record` validate inputs inside its constructor?",
+          "a": "Yes! Use a compact constructor `public UserDto { if (email == null) throw ...; }` without repeating parameters.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do `record` getters drop the `get` prefix (`user.email()` vs `user.getEmail()`)?",
+          "a": "Records model pure immutable tuples cleanly; Jackson 2.12+ supports record serialization and deserialization automatically.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why can't a `sealed` class be extended blindly by another JAR?",
+          "a": "All permitted subclasses must reside in the same package/module and explicitly declare `final`, `sealed`, or `non-sealed`.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "j8-java21-virtual-threads",
+      "orderIndex": 14,
+      "title": "Java 21 LTS: Virtual Threads (Project Loom) vs Platform Threads",
+      "priority": "High-Frequency",
+      "difficulty": "Advanced",
+      "roundType": "System Design",
+      "concept": "Classic Platform Threads wrap 1:1 OS kernel threads (~1MB stack each, capped around a few thousand per JVM). Java 21 **Virtual Threads** (`Thread.startVirtualThread`, `Executors.newVirtualThreadPerTaskExecutor()`, `spring.threads.virtual.enabled=true`) are lightweight JVM-managed threads multiplexed over a tiny pool of carrier OS threads: whenever a virtual thread blocks on JDBC, HTTP, or Socket I/O, the JVM unmounts its ~KB continuation cleanly so the carrier OS thread serves another request—scaling synchronous code to **100,000+ concurrent connections**! Production pitfall: calling I/O inside a `synchronized` block in Java 21 **pins** the virtual thread to its OS carrier thread! Use `ReentrantLock` around blocking sections in Java 21 (fixed in Java 24 JEP 491).",
+      "codeSnippet": "// Scales cleanly to 100k concurrent I/O requests with synchronous readable code!\ntry (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n    IntStream.range(0, 10_000).forEach(i ->\n        executor.submit(() -> fetchExternalApi(i)));\n}",
+      "spokenScript": "In classic Java, one platform thread maps 1-to-1 to a heavy 1MB OS thread, capping concurrency during blocking DB or HTTP I/O. Java 21 Virtual Threads decouple JVM threads from OS threads: thousands of tiny virtual threads share a few carrier OS threads, automatically unmounting whenever they hit blocking I/O and mounting back when data arrives. One subtle Java 21 pitfall is thread pinning: performing blocking I/O inside synchronized pins the carrier OS thread, so we prefer ReentrantLock over synchronized around slow I/O.",
+      "crossQuestions": [
+        {
+          "q": "Should you pool Virtual Threads inside `Executors.newFixedThreadPool`?",
+          "a": "NEVER! Virtual threads are cheap and disposable—create a fresh virtual thread per task (`newVirtualThreadPerTaskExecutor()`), and use a `Semaphore` if you need to throttle downstream concurrency.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Do Virtual Threads make CPU-bound number crunching faster?",
+          "a": "No! CPU compute still needs physical cores; Virtual Threads dramatically boost throughput specifically for high-concurrency blocking I/O workloads.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you enable Virtual Threads in Spring Boot 3.2+?",
+          "a": "Set `spring.threads.virtual.enabled=true` on Java 21+.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "j8p-p1",
+      "title": "Find Top 3 Highest-Paid Engineers per Department (Streams)",
+      "difficulty": "Medium",
+      "prompt": "Given `List<Employee(name, dept, salary)>`, return `Map<String, List<String>>` mapping each department to top 3 earner names sorted descending by salary.",
+      "hint": "Use `Collectors.groupingBy(Employee::dept, Collectors.collectingAndThen(Collectors.toList(), list -> list.stream().sorted(...).limit(3).map(Employee::name).toList()))`.",
+      "solution": "Map<String, List<String>> top3 = employees.stream()\n    .collect(Collectors.groupingBy(\n        Employee::dept,\n        Collectors.collectingAndThen(\n            Collectors.toList(),\n            list -> list.stream()\n                .sorted(Comparator.comparingDouble(Employee::salary).reversed())\n                .limit(3)\n                .map(Employee::name)\n                .toList()\n        )\n    ));"
+    },
+    {
+      "id": "j8p-p2",
+      "title": "Word Frequency Counter & Deduplication with flatMap",
+      "difficulty": "Easy",
+      "prompt": "Given `List<String> sentences`, count frequency of every lowercase word ignoring empty tokens.",
+      "hint": "Split each line with `flatMap(s -> Arrays.stream(s.toLowerCase().split(\"\\\\W+\")))`, filter non-blank, collect with `Collectors.groupingBy(..., Collectors.counting())`.",
+      "solution": "Map<String, Long> freq = sentences.stream()\n    .flatMap(s -> Arrays.stream(s.toLowerCase().split(\"\\\\W+\")))\n    .filter(w -> !w.isBlank())\n    .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));"
+    },
+    {
+      "id": "j8p-p3",
+      "title": "Eliminate NullPointerException Chain with Optional",
+      "difficulty": "Easy",
+      "prompt": "Safely extract `order.getCustomer().getAddress().getCountryCode().toUpperCase()`, returning `\"IN\"` if any intermediate reference is null.",
+      "hint": "Chain `Optional.ofNullable(order).map(Order::getCustomer).map(...).orElse(\"IN\")`.",
+      "solution": "String code = Optional.ofNullable(order)\n    .map(Order::getCustomer)\n    .map(Customer::getAddress)\n    .map(Address::getCountryCode)\n    .map(String::toUpperCase)\n    .orElse(\"IN\");"
+    },
+    {
+      "id": "j8p-p4",
+      "title": "Bounded Blocking Producer-Consumer Queue with ReentrantLock & Conditions",
+      "difficulty": "Hard",
+      "prompt": "Implement `put(T item)` and `take()` on a fixed-size buffer using `ReentrantLock` with separate `notFull` and `notEmpty` Conditions.",
+      "hint": "Acquire lock in try, `while (count == cap) notFull.await()`, enqueue, `notEmpty.signal()`, release in `finally`.",
+      "solution": "class BoundedBuffer<T> {\n    private final Queue<T> q = new ArrayDeque<>();\n    private final int cap;\n    private final ReentrantLock lock = new ReentrantLock();\n    private final Condition notFull = lock.newCondition();\n    private final Condition notEmpty = lock.newCondition();\n    BoundedBuffer(int cap) { this.cap = cap; }\n    void put(T x) throws InterruptedException {\n        lock.lock();\n        try {\n            while (q.size() == cap) notFull.await();\n            q.add(x); notEmpty.signal();\n        } finally { lock.unlock(); }\n    }\n    T take() throws InterruptedException {\n        lock.lock();\n        try {\n            while (q.isEmpty()) notEmpty.await();\n            T val = q.poll(); notFull.signal(); return val;\n        } finally { lock.unlock(); }\n    }\n}"
+    },
+    {
+      "id": "j8p-p5",
+      "title": "Fix Deadlock in Bank Account Transfer",
+      "difficulty": "Medium",
+      "prompt": "Two threads calling `transfer(A, B, 100)` and `transfer(B, A, 50)` deadlock on `synchronized (from) { synchronized (to) ... }`. Fix it cleanly.",
+      "hint": "Lock accounts in consistent ascending `id` order so circular wait is mathematically impossible.",
+      "solution": "void transfer(Account from, Account to, long amt) {\n    Account first = from.id() <= to.id() ? from : to;\n    Account second = from.id() <= to.id() ? to : from;\n    synchronized (first) {\n        synchronized (second) {\n            from.debit(amt);\n            to.credit(amt);\n        }\n    }\n}"
+    },
+    {
+      "id": "j8p-p6",
+      "title": "Parallel Downstream Fan-Out with CompletableFuture & Per-Call Fallback",
+      "difficulty": "Medium",
+      "prompt": "Call 3 slow APIs (`profile`, `orders`, `alerts`) concurrently with a 2s timeout, continuing with empty lists if `orders` or `alerts` fail.",
+      "hint": "Attach `.exceptionally(ex -> List.of())` individually onto `orders` and `alerts` before combining with `allOf`.",
+      "solution": "CompletableFuture<User> uF = CompletableFuture.supplyAsync(this::fetchUser, ioPool).orTimeout(2, TimeUnit.SECONDS);\nCompletableFuture<List<Order>> oF = CompletableFuture.supplyAsync(this::fetchOrders, ioPool)\n    .orTimeout(2, TimeUnit.SECONDS).exceptionally(e -> List.of());\nCompletableFuture<List<Alert>> aF = CompletableFuture.supplyAsync(this::fetchAlerts, ioPool)\n    .orTimeout(2, TimeUnit.SECONDS).exceptionally(e -> List.of());\nCompletableFuture.allOf(uF, oF, aF).join();\nDashboard d = new Dashboard(uF.join(), oF.join(), aF.join());"
+    },
+    {
+      "id": "j8p-p7",
+      "title": "Custom Bounded ExecutorService Preventing Production OOM",
+      "difficulty": "Easy",
+      "prompt": "Replace `Executors.newFixedThreadPool(10)` (unbounded queue!) with a bounded pool rejecting cleanly via backpressure.",
+      "hint": "Construct `new ThreadPoolExecutor(10, 20, 60, TimeUnit.SECONDS, new ArrayBlockingQueue<>(100), new ThreadPoolExecutor.CallerRunsPolicy())`.",
+      "solution": "ExecutorService pool = new ThreadPoolExecutor(\n    10, 20, 60L, TimeUnit.SECONDS,\n    new ArrayBlockingQueue<>(100),\n    new ThreadPoolExecutor.CallerRunsPolicy()\n);"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "j8q-1",
+      "question": "Why does `opt.orElse(createFallback())` cause subtle performance bugs in production?",
+      "options": [
+        "It throws NullPointerException on non-empty Optionals",
+        "It eagerly executes `createFallback()` even when `opt` ALREADY holds a value",
+        "It spawns a background thread",
+        "It mutates the Optional object"
+      ],
+      "correctAnswer": "It eagerly executes `createFallback()` even when `opt` ALREADY holds a value",
+      "explanation": "Java evaluates method arguments eagerly before calling `orElse()`; pass a lazy Supplier to `orElseGet(() -> ...)` instead."
+    },
+    {
+      "id": "j8q-2",
+      "question": "Which Stream operation transforms nested `List<List<Integer>>` into a single `Stream<Integer>`?",
+      "options": [
+        "map()",
+        "filter()",
+        "flatMap()",
+        "peek()"
+      ],
+      "correctAnswer": "flatMap()",
+      "explanation": "`flatMap` maps each element to a Stream and flattens all inner streams into one sequential stream."
+    },
+    {
+      "id": "j8q-3",
+      "question": "Why should `parallelStream()` NOT wrap blocking JDBC or REST calls inside a web service?",
+      "options": [
+        "It requires a paid license",
+        "It blocks threads inside the single shared `ForkJoinPool.commonPool()`, starving unrelated app requests",
+        "Streams cannot return DTOs in parallel",
+        "It disables garbage collection"
+      ],
+      "correctAnswer": "It blocks threads inside the single shared `ForkJoinPool.commonPool()`, starving unrelated app requests",
+      "explanation": "Always pass an explicit dedicated I/O `ExecutorService` to `CompletableFuture.supplyAsync` or use Java 21 Virtual Threads."
+    },
+    {
+      "id": "j8q-4",
+      "question": "Does `volatile int counter` make `counter++` thread-safe?",
+      "options": [
+        "Yes, volatile guarantees full atomicity",
+        "No — `counter++` is read-modify-write, so two threads can read the same value and overwrite each other",
+        "Yes, if declared static",
+        "Only inside a Record"
+      ],
+      "correctAnswer": "No — `counter++` is read-modify-write, so two threads can read the same value and overwrite each other",
+      "explanation": "`volatile` guarantees visibility and ordering, not atomicity; use `AtomicInteger` or `LongAdder`."
+    },
+    {
+      "id": "j8q-5",
+      "question": "What happens if `Thread.sleep(1000)` is called inside a `synchronized` block?",
+      "options": [
+        "The thread releases its monitor lock so others enter",
+        "The thread keeps holding the monitor lock while sleeping, blocking other contending threads",
+        "Java throws IllegalMonitorStateException",
+        "The lock converts into a ReentrantLock"
+      ],
+      "correctAnswer": "The thread keeps holding the monitor lock while sleeping, blocking other contending threads",
+      "explanation": "`wait()` releases the monitor lock; `sleep()` does NOT release any locks."
+    },
+    {
+      "id": "j8q-6",
+      "question": "Why must `wait()` ALWAYS be wrapped in a `while` loop rather than an `if` statement?",
+      "options": [
+        "Java syntax forbids `if` before `wait()`",
+        "To guard against spurious OS wakeups and another thread consuming the condition before re-acquiring the lock",
+        "Because `notifyAll()` throws CheckedException",
+        "It speeds up JIT compilation"
+      ],
+      "correctAnswer": "To guard against spurious OS wakeups and another thread consuming the condition before re-acquiring the lock",
+      "explanation": "Re-checking the predicate inside `while (!condition)` guarantees invariants hold upon waking."
+    },
+    {
+      "id": "j8q-7",
+      "question": "What is the hidden risk of `Executors.newFixedThreadPool(10)` under sudden traffic spikes?",
+      "options": [
+        "It never creates more than 1 thread",
+        "It uses an unbounded `LinkedBlockingQueue`, which can queue millions of tasks until OutOfMemoryError",
+        "It spawns 10,000 OS threads immediately",
+        "It closes after 60 seconds"
+      ],
+      "correctAnswer": "It uses an unbounded `LinkedBlockingQueue`, which can queue millions of tasks until OutOfMemoryError",
+      "explanation": "Explicit `ThreadPoolExecutor` with a bounded queue + `CallerRunsPolicy` protects memory under load."
+    },
+    {
+      "id": "j8q-8",
+      "question": "Why MUST `threadLocal.remove()` be called in a `finally` block on Tomcat / pooled threads?",
+      "options": [
+        "To stop `StackOverflowError`",
+        "Because pooled threads never die, leaving strong references in RAM AND leaking user context to subsequent requests",
+        "Java compiler requires it",
+        "Otherwise `volatile` stops working"
+      ],
+      "correctAnswer": "Because pooled threads never die, leaving strong references in RAM AND leaking user context to subsequent requests",
+      "explanation": "Pooled threads outlive individual requests; clearing `ThreadLocal` prevents memory leaks and cross-tenant data bugs."
+    },
+    {
+      "id": "j8q-9",
+      "question": "Difference between `CompletableFuture.thenApply` and `thenCompose`?",
+      "options": [
+        "thenApply runs synchronously returning value T->U; thenCompose flattens T->CompletableFuture<U>",
+        "thenCompose only handles exceptions",
+        "thenApply cancels running futures",
+        "There is no difference"
+      ],
+      "correctAnswer": "thenApply runs synchronously returning value T->U; thenCompose flattens T->CompletableFuture<U>",
+      "explanation": "`thenCompose` is async flatMap avoiding nested `CompletableFuture<CompletableFuture<U>>`."
+    },
+    {
+      "id": "j8q-10",
+      "question": "Why should JPA `@Entity` classes NOT be declared as Java 17 `record`s?",
+      "options": [
+        "Records are slow in memory",
+        "Records are final and immutable with no no-arg constructor, breaking Hibernate lazy proxies and dirty checking",
+        "Records cannot store UUIDs",
+        "Spring Data rejects records as DTOs too"
+      ],
+      "correctAnswer": "Records are final and immutable with no no-arg constructor, breaking Hibernate lazy proxies and dirty checking",
+      "explanation": "Use `record` strictly for DTOs, API requests/responses, and Spring Data projections—not JPA Entities."
+    },
+    {
+      "id": "j8q-11",
+      "question": "What happens in Java 21 when a Virtual Thread runs blocking HTTP/DB I/O inside a `synchronized` block?",
+      "options": [
+        "It throws VirtualThreadException",
+        "It pins its underlying carrier OS platform thread until exiting synchronized, reducing scalability",
+        "It runs 10x faster",
+        "It automatically converts to ReentrantLock in Java 21"
+      ],
+      "correctAnswer": "It pins its underlying carrier OS platform thread until exiting synchronized, reducing scalability",
+      "explanation": "Use `ReentrantLock` instead of `synchronized` around blocking I/O in Java 21 (resolved in Java 24)."
+    },
+    {
+      "id": "j8q-12",
+      "question": "How do you eliminate Circular Wait deadlocks systematically when locking multiple shared resources?",
+      "options": [
+        "Call `Thread.sleep(10)` randomly",
+        "Acquire locks in a strict global canonical order (e.g. sorted resource IDs)",
+        "Use `HashMap` instead of `ConcurrentHashMap`",
+        "Replace `synchronized` with `volatile`"
+      ],
+      "correctAnswer": "Acquire locks in a strict global canonical order (e.g. sorted resource IDs)",
+      "explanation": "A strict global lock order makes a wait-for cycle mathematically impossible."
+    }
+  ]
+}

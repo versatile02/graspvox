@@ -1,0 +1,582 @@
+{
+  "id": "react-essentials",
+  "slug": "react-essentials",
+  "name": "React.js Essentials & Architecture",
+  "paths": [
+    "java-full-stack",
+    "mern",
+    "frontend"
+  ],
+  "orderIndex": 7,
+  "description": "Virtual DOM & Fiber Reconciliation, JSX/Keys, useState Batching, useEffect Cleanup Traps, useRef, useMemo/useCallback, Context vs Zustand/Redux, Forms, Custom Hooks, Fetching, and Code Splitting.",
+  "topics": [
+    {
+      "id": "react-vdom-fiber",
+      "orderIndex": 1,
+      "title": "Virtual DOM, Fiber Reconciliation & Why List Keys Matter",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "Mutating the real DOM directly forces expensive browser layout recalculations. React maintains a lightweight JS representation (Fiber nodes) and diffs new trees against previous commits (**Reconciliation**), flushing minimal batched real DOM mutations. Every list item needs a stable unique `key` (`topic.id`, NEVER random `Math.random()` or array `index`!) so React reuses DOM state cleanly across reordering/deletions. Production pitfall: using array index as key in a filterable form list preserves stale checkbox/input values onto completely different data rows when items delete!",
+      "codeSnippet": "{topics.map((topic) => (\n  <TopicCard key={topic.id} topic={topic} /> // Stable unique key, NOT index!\n))}",
+      "spokenScript": "React updates the DOM declaratively by diffing a lightweight Fiber Virtual DOM tree between renders and batching only the minimal real DOM changes needed. For dynamic lists, passing a stable unique ID as the key prop allows React to match moved or deleted nodes accurately; using array index on filterable or reorderable lists binds stale local state to the wrong data items.",
+      "crossQuestions": [
+        {
+          "q": "What problem did React Fiber solve compared to the old Stack Reconciler?",
+          "a": "Fiber splits rendering work into interruptible prioritized chunks so animations and user clicks aren't starved by huge component trees.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why NEVER put `key={Math.random()}` inside JSX `.map()`?",
+          "a": "A brand-new key on every render tricks React into destroying and remounting the entire DOM subtree and wiping local state every render.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does React diff `state` updates deeply inside nested objects?",
+          "a": "No! React checks shallow reference equality (`Object.is`), which is why immutable updates (`{...prev}`) are mandatory.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-jsx-lifecycle",
+      "orderIndex": 2,
+      "title": "JSX Compilation, Pure Rendering & Component Lifecycle Mental Model",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Theory",
+      "concept": "JSX compiles via Babel/SWC into `jsx(Component, props)` calls returning plain JS objects (`React Elements`), NOT HTML strings. Modern React components are **pure functions of props + state** across 3 lifecycle stages: Mount -> Update (props/state/context change) -> Unmount. Production pitfall: calling `setState` directly inside the render body triggers infinite re-render loops (`Too many re-renders`), and reading mutable external singletons during render tears UI under React 18 Concurrent rendering.",
+      "codeSnippet": "// JSX compiles cleanly -> jsx('button', { className: 'btn', children: 'Save' })\nexport function SaveBtn({ loading, onSave }) {\n  return <button type=\"button\" disabled={loading} onClick={onSave}>{loading ? 'Saving...' : 'Save'}</button>;\n}",
+      "spokenScript": "JSX is syntactic sugar compiled by Vite and Babel into pure JavaScript function calls returning lightweight element objects. I treat component bodies as pure functions mapping props and state cleanly to UI, deferring side effects like network calls or DOM mutations strictly to event handlers and useEffect rather than running them during render.",
+      "crossQuestions": [
+        {
+          "q": "Why must React components return a single root element or Fragment (`<>...</>`)?",
+          "a": "A JavaScript function can only return one expression value (`ReactElement`), and `<>...</>` groups children without injecting extra `<div>` nodes into CSS grids.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do React component names always start with a Capital letter?",
+          "a": "Lowercase tags (`<div>`) compile as HTML string elements, whereas Capitalized identifiers (`<TopicCard />`) pass the JS component reference.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What triggers a React component to re-render?",
+          "a": "Its own `useState`/`useReducer` update, parent component re-rendering, or subscribed Context value changing—NOT plain local `let` variable mutation.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-usestate-batching",
+      "orderIndex": 3,
+      "title": "useState, Automatic Batching & Stale Closure Updaters",
+      "priority": "Must-Know",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "Always treat React state as **immutable**: use `[...arr, item]` or `{ ...user, name }` instead of `.push()`. React 18 automatically **batches** multiple `setState` calls inside events, `setTimeout`, and `fetch().then()` into ONE single re-render! Production pitfall: updating state inside an async callback or calling `setCount(count + 1)` multiple times reads the stale `count` snapshot captured when that render ran—ALWAYS pass a **functional updater `setCount(prev => prev + 1)`** when next state depends on previous state!",
+      "codeSnippet": "const [items, setItems] = useState([]);\nconst addSafe = (item) => setItems((prev) => [...prev, item]); // No mutation & no stale closure!",
+      "spokenScript": "In React 18, multiple setState calls inside events or async callbacks batch cleanly into a single render pass. Whenever a state transition depends on prior state—or triggers inside timeouts and fetch callbacks—I always pass the functional updater callback prev => ... so React computes against the latest queued value rather than a stale closure snapshot, and I update arrays/objects immutably so reference checks detect updates reliably.",
+      "crossQuestions": [
+        {
+          "q": "Why does `console.log(count)` immediately after `setCount(count + 1)` still print the old value?",
+          "a": "State setters schedule the next render; the current function closure keeps its existing `const count` snapshot.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Lazy initialization in `useState(() => loadFromStorage())`?",
+          "a": "Passing a function instead of `loadFromStorage()` runs expensive parsing ONLY on the very first initial mount instead of every re-render!",
+          "aHinglish": ""
+        },
+        {
+          "q": "When does `useReducer` beat `useState`?",
+          "a": "When a component manages tightly coupled multi-field transitions (form wizards, quiz state machines) where multiple actions update related fields atomically.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-useeffect-cleanup",
+      "orderIndex": 4,
+      "title": "useEffect Dependency Traps, AbortController & Cleanup Lifecycle",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "`useEffect` runs **after** React commits DOM paint to synchronize with external systems (API fetches, WebSockets, timers, document listeners). Every reactive prop/state used inside must appear in `[deps]`! Always return a **cleanup function** (`clearInterval`, `removeEventListener`, `controller.abort()`) which runs before the NEXT effect re-run AND on unmount. Production pitfall: fetching search results in `useEffect` without `AbortController` hits race conditions—an older slow query resolving after a newer fast query overwrites newer search results!",
+      "codeSnippet": "useEffect(() => {\n  const controller = new AbortController();\n  fetch(`/api/skills?q=${encodeURIComponent(query)}`, { signal: controller.signal })\n    .then((r) => r.json())\n    .then(setResults)\n    .catch((err) => { if (err.name !== 'AbortError') setError(err.message); });\n  return () => controller.abort(); // Aborts outdated request on query change/unmount!\n}, [query]);",
+      "spokenScript": "useEffect synchronizes rendered components with external systems after browser paint. I keep dependency arrays honest with ESLint and always return cleanup callbacks to clear timers or abort stale network requests using AbortController—which solves out-of-order search race conditions cleanly. Also, whenever data can be derived cleanly from existing props or state, I compute it right during render instead of bouncing through redundant useEffect + setState chains.",
+      "crossQuestions": [
+        {
+          "q": "Why do `useEffect(..., [])` run TWICE in local development?",
+          "a": "React 18 `<StrictMode>` intentionally mounts -> runs cleanup -> remounts once in dev to catch missing cleanup logic (like leaked listeners or non-aborted fetches) before production!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why shouldn't you make the callback inside `useEffect(async () => ...)` directly `async`?",
+          "a": "An `async` function returns a `Promise`, whereas `useEffect` expects either `undefined` or a synchronous cleanup function—define `async function run()` inside it instead.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Difference between `useEffect` and `useLayoutEffect`?",
+          "a": "`useEffect` runs asynchronously after paint; `useLayoutEffect` fires synchronously after DOM mutation BEFORE browser paint (useful only for measuring DOM heights to prevent visual flicker).",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-useref-escape",
+      "orderIndex": 5,
+      "title": "useRef: Mutable Non-Rendering Boxes & Imperative DOM Access",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "`useRef(initial)` returns `{ current: initial }` persisted across the component's entire lifetime WITHOUT triggering re-renders when `.current` changes! Two classic uses: (1) Holding DOM element references (`inputRef.current.focus()`, `scrollIntoView()`), and (2) Storing mutable non-UI values like `timerId`, `abortController`, or `previousValue`. Production pitfall: reading or writing `ref.current` directly during render body violates React purity rules—read/write refs inside event handlers or `useEffect`!",
+      "codeSnippet": "const inputRef = useRef(null);\nconst timerRef = useRef(null);\nconst focusSearch = () => inputRef.current?.focus();",
+      "spokenScript": "useRef gives us a persistent mutable container whose .current property survives re-renders without triggering new renders when updated. I use it both for direct DOM interactions—like focusing search inputs or scrolling to topics—and for keeping non-visual mutable values such as timer IDs or previous state snapshots across renders.",
+      "crossQuestions": [
+        {
+          "q": "Can you store an API response that renders in UI inside `useRef`?",
+          "a": "No! Updating `ref.current` does not re-render JSX, so UI would stay stale—use `useState` for anything visual.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you pass a ref into a reusable custom Child `<Input />` component?",
+          "a": "Wrap the child with `forwardRef` in React 18 (or pass `ref` directly as a normal prop in React 19).",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why use `useRef` instead of a module-level `let timer` outside the component?",
+          "a": "A module-level `let` is shared globally across ALL mounted instances of the component, causing instances to cancel each other's timers!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-memoization",
+      "orderIndex": 6,
+      "title": "Performance: React.memo, useMemo & useCallback (When NOT to Use)",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Theory",
+      "concept": "`React.memo(Child)` skips re-rendering Child if props are shallowly equal; `useMemo` caches expensive derived arrays/calculations across renders; `useCallback` stabilizes function references passed to memoized children or `useEffect` dependencies. **CRUCIAL INTERVIEW MATURITY:** Wrapping every tiny button and string transform in `useMemo`/`useCallback` **slows** apps down via memory & comparison overhead! Use them specifically when: (1) filtering/sorting large datasets (`1,000+` items), (2) passing callbacks into heavy `React.memo` charts/lists, or (3) stabilizing values in `useEffect` deps. Production pitfall: `<HeavyTable onClick={() => ...} style={{ margin: 4 }} />` silently breaks `React.memo` on every render because inline objects/functions create brand-new references!",
+      "codeSnippet": "const filteredTopics = useMemo(\n  () => topics.filter((t) => matchesFilters(t)).sort(byPriority),\n  [topics, priority, sortBy] // Only recomputes when inputs actually change!\n);",
+      "spokenScript": "useMemo caches expensive derived computations, useCallback preserves function identity across renders, and React.memo skips re-rendering pure child components when props stay shallowly identical. However, premature memoization adds dependency-check memory and complexity overhead everywhere, so I apply them deliberately—specifically around heavy table filtering, Context value objects, or callbacks passed down into memoized child subtrees.",
+      "crossQuestions": [
+        {
+          "q": "Why does `<Context.Provider value={{ user, login }}>` re-render EVERY consumer whenever Parent renders?",
+          "a": "Because `{ user, login }` constructs a fresh object identity every render! Memoize `value` with `useMemo` or split contexts.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Does React Compiler (React 19) eliminate manual `useMemo`/`useCallback`?",
+          "a": "Yes, React Compiler auto-memoizes components and values at build time, reducing manual hooks overhead.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Before reaching for `useMemo`, what structural React trick prevents slow child re-renders cleanly?",
+          "a": "State colocation (move fast-typing input state down into a small leaf component!) or passing `<HeavyChild />` via `children` prop!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-context-zustand-redux",
+      "orderIndex": 7,
+      "title": "State Management: Local State vs Context API vs Zustand / Redux Toolkit",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "Start local (`useState`), lift state up cleanly to nearest common parent, and use **React Context** ONLY for low-frequency global ambient data (Auth user, Theme, Language toggle). Note Context is a **dependency-injection transport, NOT a state optimizer**: updating ONE field inside a huge Context object forces EVERY component calling `useContext` to re-render! For high-frequency global client state (complex filters, multi-step builders, carts), pick **Zustand** (tiny atomic selectors re-render ONLY subscribed components!) or **Redux Toolkit**. For **Server State** (caching, retries, stale-while-revalidate), prefer **TanStack Query (React Query)** over stuffing API responses into Redux! Production pitfall: dumping fetched server lists inside Redux leaves stale caches unless manually invalidated everywhere.",
+      "codeSnippet": "// Split slow contexts (AuthContext + ThemeContext) OR use selector-based stores (Zustand):\n// const user = useAuthStore((state) => state.user); // Component renders ONLY when user changes!",
+      "spokenScript": "I choose state tools based on scope and update frequency. Local UI state belongs right inside components with useState; low-frequency app settings like authenticated user, theme, and language mode fit Context API cleanly—split into separate contexts so unrelated consumers stay isolated. For rapidly changing client state requiring fine-grained selectors, Zustand keeps renders surgical, while for cached API responses I rely on server-state patterns like TanStack Query.",
+      "crossQuestions": [
+        {
+          "q": "Why does Context API scale poorly for rapid mouse-move or typing state?",
+          "a": "Every consumer calling `useContext(BigCtx)` re-renders whenever ANY field in `BigCtx` changes—there are no fine-grained property selectors natively.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Server State vs Client UI State?",
+          "a": "Server state (user progress, skill catalog) is asynchronously owned remotely and benefits from caching/invalidation/optimistic rollback; UI state (open modal, active tab) is synchronous client-owned.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What problem does Redux Toolkit (RTK) solve over classic Redux?",
+          "a": "Removes switch-statement boilerplate via `createSlice` and allows safe \"mutating\" syntax powered by Immer under the hood.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-controlled-uncontrolled",
+      "orderIndex": 8,
+      "title": "Controlled vs Uncontrolled Components & Form Best Practices",
+      "priority": "High-Frequency",
+      "difficulty": "Beginner",
+      "roundType": "Coding",
+      "concept": "In a **Controlled Component**, React owns the single source of truth via `value={email}` and `onChange={e => setEmail(e.target.value)}`—giving instant inline validation, disabled submit guards, and synchronized resets. In an **Uncontrolled Component**, the DOM input manages its own value and you read it once on submit via `useRef` or native `new FormData(e.target)` (zero per-keystroke re-renders—how **React Hook Form** scales massive 50-field enterprise forms!). Production pitfall: switching an input from `value={undefined}` to `value=\"abc\"` triggers React warning *\"changing an uncontrolled input to be controlled\"*—always initialize string state cleanly (`useState(\"\")`, NEVER `useState()`)!",
+      "codeSnippet": "// Controlled (great for search/auth forms):\n<input value={email} onChange={(e) => setEmail(e.target.value)} />\n// Never initialize Controlled state as undefined -> always useState('')!",
+      "spokenScript": "Controlled inputs store field values in React state and update via onChange, making real-time validation, conditional UI, and clean resets straightforward. Uncontrolled inputs leave state in the DOM and read values on submit via refs or FormData—which libraries like React Hook Form leverage to render large forms without re-rendering on every keystroke. And I always initialize controlled inputs with empty strings rather than undefined to prevent controlled-to-uncontrolled warnings.",
+      "crossQuestions": [
+        {
+          "q": "When would you use Uncontrolled `<input type=\"file\">`?",
+          "a": "File inputs in React MUST be uncontrolled because browsers forbid setting `value` programmatically for security.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you handle 10 fields cleanly without 10 separate `onChange` handlers?",
+          "a": "Use one handler `setForm(f => ({ ...f, [e.target.name]: e.target.value }))` matched by `name` attributes.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why do large controlled forms lag on low-end phones, and how does React Hook Form fix it?",
+          "a": "Controlled forms re-render parent forms on every keystroke; React Hook Form attaches DOM `ref`s uncontrolledly and isolates validation errors cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-custom-hooks",
+      "orderIndex": 9,
+      "title": "Custom Hooks & Rules of Hooks Internals",
+      "priority": "Must-Know",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Custom hooks (`useDebounce`, `useFetch`, `useLocalStorage`) share **stateful logic** across components cleanly without HOC wrapper hell. Note: calling `useDebounce()` inside two components gives each component its own completely isolated state! **Two Rules of Hooks:** (1) Only call Hooks at the **top level** (NEVER inside `if`, `for`, or early returns!); (2) Only call Hooks inside React functions or custom hooks. **Why?** Internally React tracks a component's hooks as a **linked list / array indexed by call order** (`hook[0], hook[1], hook[2]`)—a conditional `if` shifts subsequent hook indices and corrupts values silently!",
+      "codeSnippet": "export function useDebounce(value, delayMs = 300) {\n  const [debounced, setDebounced] = useState(value);\n  useEffect(() => {\n    const id = setTimeout(() => setDebounced(value), delayMs);\n    return () => clearTimeout(id);\n  }, [value, delayMs]);\n  return debounced;\n}",
+      "spokenScript": "Custom hooks allow extracting reusable stateful behavior like debouncing, local storage persistence, or auth guards into clean composable functions without sharing mutable state between callers. Under the hood, React identifies each hook across renders strictly by its exact call sequence in an internal list—which is why the Rules of Hooks forbid calling hooks conditionally or inside loops, as shifting call indices would mismatch hooks on re-render.",
+      "crossQuestions": [
+        {
+          "q": "Do two components calling the same custom hook share state?",
+          "a": "No! Each component instance receives independent hook slots; only the *logic* is shared.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why must custom hook names start with lowercase `use`?",
+          "a": "So ESLint `eslint-plugin-react-hooks` checks Rules of Hooks violations inside them statically.",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you trigger an `early return` safely in a component that uses Hooks?",
+          "a": "Call ALL hooks unconditionally at the very top of the component FIRST, and put `if (!open) return null;` strictly AFTER all hooks!",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "Must-Know",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-api-fetching-optimistic",
+      "orderIndex": 10,
+      "title": "API Fetching, Loading/Error States, 401 Interceptors & Optimistic UI",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "Coding",
+      "concept": "Production fetches wrap one central `apiFetch` client attaching `Authorization: Bearer <jwt>`, parsing JSON errors cleanly, and clearing invalid tokens on `401 Unauthorized` globally. Always model explicit `loading`, `error`, and empty states cleanly. For snappy UX on actions like Graspvox's `\"Mark as Mastered\"`, apply **Optimistic UI**: snapshot `prevState`, flip the checkmark immediately in React state for 0ms latency, send `POST /api/progress/topic`, and roll back smoothly to `prevState` + toast if the backend fails! Production pitfall: leaving `if (!res.ok)` unchecked—remember **`fetch()` does NOT reject Promises on HTTP 404 or 500!**",
+      "codeSnippet": "// CRITICAL fetch() trap: fetch ONLY rejects on offline network loss, NOT HTTP 400/401/500!\nconst res = await fetch(url, opts);\nif (res.status === 401) { clearToken(); openAuthModal(); throw new Error('Sign in required'); }\nif (!res.ok) throw new Error((await res.json()).message || 'Request failed');",
+      "spokenScript": "In production SPAs, I centralize HTTP communication in one API client that injects Bearer tokens, catches 401 responses globally to handle expired JWTs, and explicitly checks res.ok because browser fetch does not reject Promises on 4xx or 5xx responses. For instant user interactions like toggling topic mastery, I use Optimistic UI—updating state immediately for zero perceived lag while snapshotting previous state to roll back cleanly on API errors.",
+      "crossQuestions": [
+        {
+          "q": "Why does `fetch(\"/api/missing\").catch(...)` NOT catch a `404` or `500` error?",
+          "a": "`fetch()` only rejects on network failure/abort; HTTP 4xx/5xx resolves normally with `res.ok === false`—always check `if (!res.ok)`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "How do you prevent stale `401` infinite refresh loops if using Refresh Tokens?",
+          "a": "Deduplicate concurrent `/refresh` calls with one shared in-flight Promise lock and exclude `/auth/refresh` from retrying.",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why avoid firing 10 API calls individually inside a `.map()` on mount?",
+          "a": "Triggers request waterfalls and hits backend rate limits; design batch catalog endpoints like `GET /api/skills` instead.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-error-boundaries",
+      "orderIndex": 11,
+      "title": "Error Boundaries & Code Splitting (React.lazy + Suspense)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "One uncaught null dereference inside a single React widget crashes the ENTIRE white screen unless guarded by an **Error Boundary** (`componentDidCatch` + `getDerivedStateFromError`—note Error Boundaries must still be Class components, catching render/lifecycle errors!). Pair heavy routes/modals (e.g. `SimulatorMode`, Charts) with **`React.lazy(() => import(...))`** wrapped in **`<Suspense fallback={<Skeleton />} />`** so initial JS bundle downloads fast! Production pitfall: Error Boundaries do **NOT** catch errors inside `onClick` event handlers, `setTimeout`, or async `Promise` rejections—handle those via `try/catch`!",
+      "codeSnippet": "const SimulatorMode = React.lazy(() => import('./components/SimulatorMode.jsx'));\n// Always wrap lazy chunks inside <ErrorBoundary><Suspense fallback={<Skeleton />}><SimulatorMode /></Suspense></ErrorBoundary>",
+      "spokenScript": "To keep initial page loads snappy as apps grow, I split heavy secondary routes like simulators or admin dashboards using React.lazy wrapped in Suspense skeletons, cutting initial bundle download size. Around major feature trees I wrap an Error Boundary class component using getDerivedStateFromError so an unexpected runtime render bug shows a clean recovery screen rather than crashing the whole app to blank white—keeping in mind event handlers and async fetches still need regular try-catch.",
+      "crossQuestions": [
+        {
+          "q": "Which 3 error sources do React Error Boundaries NOT catch?",
+          "a": "Event handlers (`onClick`), asynchronous callbacks (`setTimeout`, `fetch().then`), and server-side rendering errors.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What happens if you click a link to a lazily split chunk AFTER a new Vercel deployment replaced hashes?",
+          "a": "Old chunk hash 404s (`ChunkLoadError`)—catch it cleanly in your Error Boundary to offer a `\"Reload latest version\"` button!",
+          "aHinglish": ""
+        },
+        {
+          "q": "Why does Rollup/Vite warn when chunks exceed `500 kB`?",
+          "a": "Large single bundles delay Time-to-Interactive / LCP on mobile 3G/4G networks; split vendor or route chunks cleanly.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    },
+    {
+      "id": "react-rendering-ssr-csr",
+      "orderIndex": 12,
+      "title": "CSR vs SSR vs SSG vs Hydration Trade-Offs (React + Vite vs Next.js)",
+      "priority": "High-Frequency",
+      "difficulty": "Intermediate",
+      "roundType": "System Design",
+      "concept": "**CSR (React + Vite SPA):** Server ships minimal `<div id=\"root\"></div>` + JS bundle; browser builds full UI and calls REST APIs cleanly—cheap static CDN hosting (Vercel), crisp instant dashboard transitions, ideal for authenticated tools like Graspvox! **SSR (Next.js):** Server renders full HTML per request -> fast First Contentful Paint & dynamic SEO, then browser downloads JS to attach listeners (**Hydration**). **SSG:** Builds static HTML once at deploy time (blogs/docs). Production pitfall: Hydration Mismatch crashes when SSR renders one value (`Date.now()` / `window.innerWidth`) on Node and browser computes a different value during client hydration!",
+      "codeSnippet": "// React + Vite CSR fits authenticated interactive apps cleanly (0 Node server cost on Vercel!):\n// Browser loads static index.html -> JS hydrates root -> fetches GET /api/skills & /api/progress/dashboard",
+      "spokenScript": "Client-Side Rendering with React and Vite ships an ultra-cacheable static bundle onto a global CDN, making interactive dashboards like Graspvox fast and cheap to host alongside a decoupled Spring Boot backend. Whenever public SEO or dynamic OpenGraph previews are essential—like marketing pages or e-commerce—Server-Side Rendering or Static Site Generation renders full HTML upfront before client hydration attaches event handlers.",
+      "crossQuestions": [
+        {
+          "q": "What is Hydration in SSR React?",
+          "a": "The process where client-side React attaches event handlers and reconciles its Virtual DOM onto pre-rendered server HTML without rebuilding DOM nodes from scratch.",
+          "aHinglish": ""
+        },
+        {
+          "q": "What causes `Hydration failed because initial UI did not match server`?",
+          "a": "Branching on browser-only APIs (`typeof window !== \"undefined\"` or `localStorage` or `Math.random()`) during initial render—defer browser-only checks inside `useEffect`!",
+          "aHinglish": ""
+        },
+        {
+          "q": "What are React Server Components (RSC) in Next.js App Router?",
+          "a": "Components rendering exclusively on the server with zero client JS shipped for them—allowing direct backend reads while interleaving interactive `\"use client\"` leaves.",
+          "aHinglish": ""
+        }
+      ],
+      "tag": "High-Frequency",
+      "conceptHinglish": "",
+      "spokenScriptHinglish": ""
+    }
+  ],
+  "practice": [
+    {
+      "id": "rp-1",
+      "title": "Build a Race-Condition-Free Live Search Component",
+      "difficulty": "Medium",
+      "prompt": "Create a React search component combining a 300ms debounce and `AbortController` so rapid typing never displays out-of-order results.",
+      "hint": "Debounce `query`, then fetch inside `useEffect([debouncedQuery])` returning `() => controller.abort()`.",
+      "solution": "function TopicSearch() {\n  const [text, setText] = useState('');\n  const [hits, setHits] = useState([]);\n  useEffect(() => {\n    const ctrl = new AbortController();\n    const id = setTimeout(() => {\n      fetch('/api/skills?q=' + encodeURIComponent(text), { signal: ctrl.signal })\n        .then((r) => r.ok ? r.json() : Promise.reject())\n        .then(setHits).catch(() => {});\n    }, 300);\n    return () => { clearTimeout(id); ctrl.abort(); };\n  }, [text]);\n  return <input value={text} onChange={(e) => setText(e.target.value)} />;\n}"
+    },
+    {
+      "id": "rp-2",
+      "title": "Fix Stale Closure Counter Bug Inside setInterval",
+      "difficulty": "Easy",
+      "prompt": "A timer `useEffect(() => { const id = setInterval(() => setSec(sec + 1), 1000); return () => clearInterval(id); }, [])` stays stuck at `1`. Fix it!",
+      "hint": "Use functional updater `setSec(s => s + 1)` so the interval callback does not depend on captured initial `sec = 0`.",
+      "solution": "useEffect(() => {\n  const id = setInterval(() => setSec((s) => s + 1), 1000);\n  return () => clearInterval(id);\n}, []);"
+    },
+    {
+      "id": "rp-3",
+      "title": "Write a Reusable `useLocalStorage` Custom Hook Safely",
+      "difficulty": "Medium",
+      "prompt": "Build `useLocalStorage(key, initialValue)` supporting JSON serialization, lazy initial read, and Safari private-mode storage fallback.",
+      "hint": "Pass lazy callback `useState(() => { try { ... } catch { return initialValue; } })`.",
+      "solution": "function useLocalStorage(key, initialValue) {\n  const [val, setVal] = useState(() => {\n    try {\n      const saved = localStorage.getItem(key);\n      return saved ? JSON.parse(saved) : initialValue;\n    } catch { return initialValue; }\n  });\n  useEffect(() => {\n    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}\n  }, [key, val]);\n  return [val, setVal];\n}"
+    },
+    {
+      "id": "rp-4",
+      "title": "Optimistic Mastery Toggle with Error Rollback",
+      "difficulty": "Medium",
+      "prompt": "Toggle `mastered` immediately in UI, send `POST /api/progress/topic`, and revert + toast if request fails.",
+      "hint": "Keep `prevSnapshot`, call optimistic `setTopics`, await API, revert in `catch`.",
+      "solution": "const handleToggle = async (topicId) => {\n  const prev = topics;\n  setTopics((ts) => ts.map((t) => t.id === topicId ? { ...t, mastered: !t.mastered } : t));\n  try { await syncTopicProgress({ skillSlug, topicId, mastered: !prev.find(x => x.id === topicId).mastered }); }\n  catch (e) { setTopics(prev); toast(e.message); }\n};"
+    },
+    {
+      "id": "rp-5",
+      "title": "Fix Context Value Causing Full Tree Re-Renders",
+      "difficulty": "Medium",
+      "prompt": "Optimize `<AuthCtx.Provider value={{ user, signIn, logout }}>` inside `App.jsx` so unrelated state updates in `App` don't re-render every auth consumer.",
+      "hint": "Wrap `signIn`/`logout` in `useCallback` and memoize `{ user, signIn, logout }` with `useMemo`.",
+      "solution": "const value = useMemo(() => ({ user, signIn, logout }), [user, signIn, logout]);\nreturn <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;"
+    },
+    {
+      "id": "rp-6",
+      "title": "Build a React Error Boundary Recovery Component",
+      "difficulty": "Easy",
+      "prompt": "Write an Error Boundary catching unexpected render crashes and offering a \"Reset View\" button.",
+      "hint": "Implement `static getDerivedStateFromError(err)` on a `React.Component` subclass.",
+      "solution": "class ErrorBoundary extends React.Component {\n  state = { error: null };\n  static getDerivedStateFromError(error) { return { error }; }\n  render() {\n    if (this.state.error) {\n      return <button onClick={() => this.setState({ error: null })}>Recover App</button>;\n    }\n    return this.props.children;\n  }\n}"
+    }
+  ],
+  "quizzes": [
+    {
+      "id": "rq-1",
+      "question": "Why does using array `index` as `key` break dynamic lists with inputs or delete buttons?",
+      "options": [
+        "React rejects numeric keys in JSX",
+        "Deleting or reordering shifts indices so React binds old DOM/hook state to the wrong item",
+        "Index keys prevent CSS Tailwind classes",
+        "Vite fails to bundle"
+      ],
+      "correctAnswer": "Deleting or reordering shifts indices so React binds old DOM/hook state to the wrong item",
+      "explanation": "Always pass stable unique domain IDs (`key={item.id}`)."
+    },
+    {
+      "id": "rq-2",
+      "question": "Why does `fetch(url)` still enter `.then()` instead of `.catch()` on HTTP `500 Internal Server Error`?",
+      "options": [
+        "Browser bug in Chrome",
+        "`fetch()` only rejects Promises on network/abort errors; HTTP 4xx/5xx resolves with `res.ok === false`",
+        "500 responses empty JSON",
+        "CORS hides 500 errors"
+      ],
+      "correctAnswer": "`fetch()` only rejects Promises on network/abort errors; HTTP 4xx/5xx resolves with `res.ok === false`",
+      "explanation": "Always verify `if (!res.ok)` before parsing response bodies."
+    },
+    {
+      "id": "rq-3",
+      "question": "Why MUST hooks never be placed inside an `if` condition or loop?",
+      "options": [
+        "ES6 forbids `if` before `return`",
+        "React tracks hooks by call order index across renders; conditional calls shift indices and corrupt state",
+        "Hooks run in background workers",
+        "`useRef` crashes inside loops"
+      ],
+      "correctAnswer": "React tracks hooks by call order index across renders; conditional calls shift indices and corrupt state",
+      "explanation": "Always execute all hooks in identical top-level order on every render."
+    },
+    {
+      "id": "rq-4",
+      "question": "Why does `React.StrictMode` invoke `useEffect` setup -> cleanup -> setup twice in development?",
+      "options": [
+        "Memory leak in Vite",
+        "Intentionally verifies your cleanup callback properly cleans timers, listeners, and aborted fetches before production",
+        "StrictMode runs two React apps",
+        "To warm V8 JIT faster"
+      ],
+      "correctAnswer": "Intentionally verifies your cleanup callback properly cleans timers, listeners, and aborted fetches before production",
+      "explanation": "Production builds skip the double invocation once cleanups are verified."
+    },
+    {
+      "id": "rq-5",
+      "question": "What happens if you mutate `items.push(newItem); setItems(items);` in React?",
+      "options": [
+        "React re-renders twice",
+        "React skips re-rendering because `Object.is(prevItems, items)` sees the exact same array reference",
+        "JavaScript throws ImmutableError",
+        "Vite blocks compilation"
+      ],
+      "correctAnswer": "React skips re-rendering because `Object.is(prevItems, items)` sees the exact same array reference",
+      "explanation": "Always pass new immutable array/object references (`[...items, newItem]`)."
+    },
+    {
+      "id": "rq-6",
+      "question": "How does `useRef` differ from `useState` when storing values like a `timerId`?",
+      "options": [
+        "`useRef` persists `.current` across renders WITHOUT triggering a re-render on mutation",
+        "`useRef` saves values to `localStorage` automatically",
+        "`useRef` resets to null on every render",
+        "`useState` cannot store numbers"
+      ],
+      "correctAnswer": "`useRef` persists `.current` across renders WITHOUT triggering a re-render on mutation",
+      "explanation": "Use `useRef` for mutable non-UI handles and DOM refs; use `useState` for visual state."
+    },
+    {
+      "id": "rq-7",
+      "question": "What bug occurs if an input initializes `useState()` (undefined) and later calls `setValue(\"abc\")`?",
+      "options": [
+        "Page crashes immediately",
+        "React warns \"changing an uncontrolled input to be controlled\"",
+        "Input becomes readonly",
+        "Form submits twice"
+      ],
+      "correctAnswer": "React warns \"changing an uncontrolled input to be controlled\"",
+      "explanation": "Always initialize controlled input string states with `\"\"`."
+    },
+    {
+      "id": "rq-8",
+      "question": "Which errors are NOT caught by React Error Boundaries (`getDerivedStateFromError`)?",
+      "options": [
+        "Errors thrown during child JSX render",
+        "Errors inside `onClick` event handlers, `setTimeout`, and async Promises",
+        "Null pointer inside `.map()` during render",
+        "Missing prop error inside child render"
+      ],
+      "correctAnswer": "Errors inside `onClick` event handlers, `setTimeout`, and async Promises",
+      "explanation": "Handle async and event callback failures using regular `try/catch` blocks."
+    },
+    {
+      "id": "rq-9",
+      "question": "What breaks `React.memo(HeavyChart)` even when parent data hasn't changed?",
+      "options": [
+        "Wrapping HeavyChart in a Fragment",
+        "Passing an inline arrow function `onClick={() => ...}` or inline object `style={{ ... }}` without `useCallback`/`useMemo`",
+        "Using TypeScript props",
+        "Rendering inside Tailwind flex"
+      ],
+      "correctAnswer": "Passing an inline arrow function `onClick={() => ...}` or inline object `style={{ ... }}` without `useCallback`/`useMemo`",
+      "explanation": "Fresh inline object/function literals fail shallow reference comparison on every parent render."
+    },
+    {
+      "id": "rq-10",
+      "question": "When should `useLayoutEffect` be chosen over `useEffect`?",
+      "options": [
+        "For all backend API calls",
+        "Only when reading DOM layout/measurements synchronously BEFORE browser paint to avoid visual flicker",
+        "For logging analytics",
+        "Instead of `useState`"
+      ],
+      "correctAnswer": "Only when reading DOM layout/measurements synchronously BEFORE browser paint to avoid visual flicker",
+      "explanation": "`useLayoutEffect` blocks painting synchronously; default to `useEffect` for 99% of effects."
+    },
+    {
+      "id": "rq-11",
+      "question": "What happens if you call `useEffect(async () => { await load(); }, [])` directly?",
+      "options": [
+        "Works cleanly with no warnings",
+        "Returns a Promise instead of a cleanup function, triggering React warnings and broken cleanup semantics",
+        "Cancels the fetch automatically",
+        "Compiles to synchronous blocking code"
+      ],
+      "correctAnswer": "Returns a Promise instead of a cleanup function, triggering React warnings and broken cleanup semantics",
+      "explanation": "Declare an `async` helper function inside the synchronous `useEffect` callback instead."
+    },
+    {
+      "id": "rq-12",
+      "question": "How do you fix out-of-order search results in `useEffect` when an older slow API call resolves after a newer fast API call?",
+      "options": [
+        "Switch from `fetch` to `localStorage`",
+        "Attach an `AbortController` signal and call `controller.abort()` in the `useEffect` cleanup function",
+        "Disable StrictMode",
+        "Store results inside `useRef`"
+      ],
+      "correctAnswer": "Attach an `AbortController` signal and call `controller.abort()` in the `useEffect` cleanup function",
+      "explanation": "Aborting the superseded request guarantees stale responses never overwrite newer queries."
+    }
+  ]
+}
