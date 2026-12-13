@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import { TopicCard } from '../components/study/TopicCard.jsx';
+import { TopicPicker } from '../components/study/TopicPicker.jsx';
 import { PracticePanel } from '../components/study/PracticePanel.jsx';
 import { QuizEngine } from '../components/study/QuizEngine.jsx';
 
@@ -514,18 +515,11 @@ export function SkillStudyPage() {
                   <span>Previous</span>
                 </button>
 
-                <select
-                  aria-label="Jump to topic"
-                  value={safeIndex}
-                  onChange={(e) => setFocusedIndex(Number(e.target.value))}
-                  className="max-w-[220px] sm:max-w-xs min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-medium bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] truncate"
-                >
-                  {filteredTopics.map((t, idx) => (
-                    <option key={t.id} value={idx}>
-                      {idx + 1}/{filteredTopics.length}: {t.title.replace(/[`*]/g, '')}
-                    </option>
-                  ))}
-                </select>
+                <TopicPicker
+                  topics={filteredTopics}
+                  currentIndex={safeIndex}
+                  onSelect={(idx) => setFocusedIndex(idx)}
+                />
 
                 <button
                   type="button"
