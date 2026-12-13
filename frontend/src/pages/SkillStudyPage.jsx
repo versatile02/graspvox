@@ -504,15 +504,16 @@ export function SkillStudyPage() {
           ) : viewMode === 'focus' && currentFocusedTopic ? (
             <div className="space-y-4">
               {/* Compact Topic Stepper */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] px-4 py-2.5">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] px-2.5 sm:px-4 py-2.5">
                 <button
                   type="button"
                   disabled={safeIndex === 0}
                   onClick={() => setFocusedIndex((i) => Math.max(0, i - 1))}
-                  className="min-h-[40px] inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] disabled:opacity-35 cursor-pointer disabled:cursor-default"
+                  aria-label="Previous topic"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>Previous</span>
+                  <span className="hidden sm:inline">Previous</span>
                 </button>
 
                 <TopicPicker
@@ -527,9 +528,10 @@ export function SkillStudyPage() {
                   onClick={() =>
                     setFocusedIndex((i) => Math.min(filteredTopics.length - 1, i + 1))
                   }
-                  className="min-h-[40px] inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline disabled:opacity-35 cursor-pointer disabled:cursor-default"
+                  aria-label="Next topic"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
                 >
-                  <span>Next</span>
+                  <span className="hidden sm:inline">Next</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
