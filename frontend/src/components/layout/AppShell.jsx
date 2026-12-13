@@ -50,7 +50,7 @@ export function AppShell() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen flex bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#141A16] dark:text-[#E6ECE8] overflow-x-hidden">
+    <div className="min-h-screen flex bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#141A16] dark:text-[#E6ECE8] overflow-x-clip">
       <Sidebar
         sidebarMode={sidebarMode}
         onChangeSidebarMode={setSidebarMode}
