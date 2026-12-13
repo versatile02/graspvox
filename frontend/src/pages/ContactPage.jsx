@@ -93,11 +93,11 @@ export function ContactPage() {
       <section className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-6 sm:p-7 space-y-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-full bg-[#ECFDF5] dark:bg-[#112419] border border-[#BBF7D0] dark:border-[#1E3A2B] flex items-center justify-center text-lg font-bold text-[#15803D] dark:text-[#34D399] shrink-0">
-            AU
+            A
           </div>
           <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-semibold text-[#141A16] dark:text-[#E6ECE8]">
-              Arham Uddin
+              Arhamuddin
             </h2>
             <p className="text-xs sm:text-sm text-[#526056] dark:text-[#96A59B] mt-0.5">
               B.Tech CSE Student · Learning & building software
