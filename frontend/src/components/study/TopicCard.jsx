@@ -15,9 +15,9 @@ import {
   MessageSquare,
   Loader2,
 } from 'lucide-react';
-import { CodeBlock } from './CodeBlock.jsx';
-import { translateTopicHinglish } from '../services/api.js';
-import { inferCodeLanguage, renderFormattedText } from '../utils/formatText.jsx';
+import { CodeBlock } from '../ui/CodeBlock.jsx';
+import { translateTopicHinglish } from '../../services/api.js';
+import { inferCodeLanguage, renderFormattedText } from '../../utils/formatText.jsx';
 
 const TAG_STYLES = {
   'Must-Know':
@@ -43,9 +43,10 @@ export function TopicCard({
   onToggleMastered,
   onSkillUpdated,
   onOpenTeacher,
+  onTopicEngage,
   onNotify,
 }) {
-  const [openFollowUps, setOpenFollowUps] = useState(stage === 'speak');
+  const [openFollowUps, setOpenFollowUps] = useState(false);
   const [showHinglishMeaning, setShowHinglishMeaning] = useState(false);
   const [rehearsing, setRehearsing] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -64,6 +65,7 @@ export function TopicCard({
       onRequireAuth?.('Sign in to translate uncached topics and save Hinglish translations.');
       return;
     }
+    onTopicEngage?.(topic);
     setTranslating(true);
     setTranslateErr('');
     try {
@@ -97,15 +99,15 @@ export function TopicCard({
   return (
     <article
       id={topic.id}
-      className={`rounded-lg border transition-colors p-5 sm:p-6 bg-white dark:bg-[#131916] ${
+      className={`rounded-xl border transition-colors p-5 sm:p-7 bg-white dark:bg-[#131916] ${
         topic.mastered
           ? 'border-[#BBF7D0] dark:border-[#1E3A2B]'
           : 'border-[#E4E9E5] dark:border-[#222C26]'
       }`}
     >
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[#E4E9E5] dark:border-[#222C26]">
-        <div className="space-y-2">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#E4E9E5] dark:border-[#222C26]">
+        <div className="space-y-2.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {topic.orderIndex && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-[#F3F6F4] dark:bg-[#1B241F] text-[#526056] dark:text-[#96A59B] border border-[#E4E9E5] dark:border-[#222C26]">
@@ -132,14 +134,9 @@ export function TopicCard({
                 {moduleLabel}
               </span>
             )}
-            {topic.mastered && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0] dark:bg-[#112419] dark:text-[#34D399] dark:border-[#1E3A2B]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Mastered
-              </span>
-            )}
           </div>
-          <h3 className="text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8] tracking-tight">
+
+          <h3 className="text-lg sm:text-xl font-semibold text-[#141A16] dark:text-[#E6ECE8] tracking-tight leading-snug">
             {renderFormattedText(topic.title)}
           </h3>
         </div>
@@ -148,8 +145,11 @@ export function TopicCard({
           {onOpenTeacher && (
             <button
               type="button"
-              onClick={() => onOpenTeacher(topic)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer"
+              onClick={() => {
+                onTopicEngage?.(topic);
+                onOpenTeacher(topic);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Ask AI Teacher</span>
@@ -158,8 +158,11 @@ export function TopicCard({
 
           <button
             type="button"
-            onClick={() => onToggleMastered(skillId, topic.id)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+            onClick={() => {
+              onTopicEngage?.(topic);
+              onToggleMastered(skillId, topic.id);
+            }}
+            className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
               topic.mastered
                 ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
                 : 'bg-[#15803D] border-[#15803D] text-white hover:bg-[#166534] dark:bg-[#166534] dark:border-[#166534] dark:hover:bg-[#15803D]'
@@ -183,7 +186,7 @@ export function TopicCard({
       {/* STAGE 1: UNDERSTAND */}
       {showUnderstand && (
         <>
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
                 <Lightbulb className="w-3.5 h-3.5 text-[#B45309] dark:text-amber-400" />
@@ -200,7 +203,7 @@ export function TopicCard({
                   type="button"
                   disabled={translating}
                   onClick={handleTranslateHinglish}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {translating ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -212,7 +215,7 @@ export function TopicCard({
               )}
             </div>
 
-            <p className="text-[15px] leading-[1.65] text-[#141A16] dark:text-[#E6ECE8]">
+            <p className="text-[15px] leading-[1.7] text-[#141A16] dark:text-[#E6ECE8]">
               {renderFormattedText(
                 isHinglish && topic.conceptHinglish
                   ? topic.conceptHinglish
@@ -232,7 +235,7 @@ export function TopicCard({
           </div>
 
           {codeText && (
-            <div className="mt-5 space-y-2">
+            <div className="mt-6 space-y-2.5">
               <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
                 <Code2 className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
                 Code / Architecture Snippet
@@ -246,15 +249,16 @@ export function TopicCard({
       {/* STAGE 2: SPEAK */}
       {showSpeak && (
         <>
-          <div className="mt-5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] border-l-4 border-l-[#15803D] dark:border-l-[#34D399] bg-[#FAFBF9] dark:bg-[#0B0F0D] p-4 space-y-3">
+          <div className="mt-5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] border-l-4 border-l-[#15803D] dark:border-l-[#34D399] bg-[#FAFBF9] dark:bg-[#0B0F0D] p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#15803D] dark:text-[#34D399]">
                 <Mic className="w-3.5 h-3.5" />
                 Say This in the Interview (English • 45–60s)
               </h4>
-              <div className="flex items-center gap-1.5 text-xs">
+
+              <div className="flex items-center gap-2 text-xs">
                 <span
-                  className={`font-mono px-2 py-0.5 rounded border ${
+                  className={`font-mono px-2.5 py-1 rounded border ${
                     seconds > 60
                       ? 'bg-rose-50 border-rose-200 text-[#BE123C] dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-400'
                       : 'bg-white border-[#E4E9E5] text-[#526056] dark:bg-[#131916] dark:border-[#222C26] dark:text-[#96A59B]'
@@ -264,8 +268,11 @@ export function TopicCard({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setRehearsing((r) => !r)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer"
+                  onClick={() => {
+                    onTopicEngage?.(topic);
+                    setRehearsing((r) => !r);
+                  }}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer"
                 >
                   {rehearsing ? (
                     <>
@@ -284,7 +291,7 @@ export function TopicCard({
                       setRehearsing(false);
                       setSeconds(0);
                     }}
-                    className="p-1 rounded text-[#526056] dark:text-[#96A59B] hover:bg-[#E4E9E5] dark:hover:bg-[#222C26] cursor-pointer"
+                    className="p-2 rounded text-[#526056] dark:text-[#96A59B] hover:bg-[#E4E9E5] dark:hover:bg-[#222C26] cursor-pointer"
                     title="Reset timer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -293,7 +300,7 @@ export function TopicCard({
               </div>
             </div>
 
-            <p className="text-[15px] leading-[1.65] text-[#141A16] dark:text-[#E6ECE8] font-medium">
+            <p className="text-[15px] leading-[1.7] text-[#141A16] dark:text-[#E6ECE8] font-medium">
               “{renderFormattedText(topic.spokenScript)}”
             </p>
 
@@ -303,7 +310,7 @@ export function TopicCard({
                   <button
                     type="button"
                     onClick={() => setShowHinglishMeaning((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
                   >
                     <Languages className="w-3.5 h-3.5" />
                     <span>
@@ -337,7 +344,7 @@ export function TopicCard({
               <button
                 type="button"
                 onClick={() => setOpenFollowUps((o) => !o)}
-                className="w-full flex items-center justify-between px-4 py-2.5 bg-[#FAFBF9] dark:bg-[#0B0F0D] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] text-left transition-colors cursor-pointer"
+                className="w-full min-h-[44px] flex items-center justify-between px-4 py-3 bg-[#FAFBF9] dark:bg-[#0B0F0D] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] text-left transition-colors cursor-pointer"
               >
                 <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
                   <HelpCircle className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
@@ -361,7 +368,9 @@ export function TopicCard({
                         <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
                           Answer:{' '}
                         </span>
-                        {renderFormattedText(isHinglish && item.aHinglish ? item.aHinglish : item.a)}
+                        {renderFormattedText(
+                          isHinglish && item.aHinglish ? item.aHinglish : item.a
+                        )}
                       </p>
                     </div>
                   ))}

@@ -10,8 +10,8 @@ import {
   BookOpen,
   AlertCircle,
 } from 'lucide-react';
-import { askAITeacher } from '../services/api.js';
-import { renderFormattedText } from '../utils/formatText.jsx';
+import { askAITeacher } from '../../services/api.js';
+import { renderFormattedText } from '../../utils/formatText.jsx';
 
 const QUICK_ACTIONS = [
   { id: 'beginner', label: 'Beginner Explanation', icon: BookOpen, prompt: 'Explain this topic like I am a complete beginner with zero prior context.' },
@@ -28,28 +28,30 @@ export function AITeacherDrawer({ topic, skillName, languageMode, user, onRequir
 
   if (!topic) return null;
 
-  const runPrompt = async (mode, customText = '') => {
+  const runPrompt = async (mode, customPromptText) => {
     if (!user) {
-      onRequireAuth('Sign in to ask the AI Teacher follow-up questions.');
+      onRequireAuth?.('Sign in to ask the AI Teacher follow-up questions.');
       return;
     }
 
     const action = QUICK_ACTIONS.find((a) => a.id === mode);
-    const userLabel = mode === 'custom' ? customText : action?.label || mode;
-    const promptText = mode === 'custom' ? customText : action?.prompt || customText;
+    const displayLabel = customPromptText || action?.label || mode;
+    const apiQuestion = customPromptText || action?.prompt || mode;
 
-    setMessages((prev) => [...prev, { role: 'user', text: userLabel }]);
-    setLoading(true);
+    const nextMessages = [...messages, { role: 'user', text: displayLabel }];
+    setMessages(nextMessages);
     setError('');
+    setLoading(true);
+
     try {
       const res = await askAITeacher({
-        skillName: skillName || 'Interview Topic',
+        skillName,
         topicTitle: topic.title,
         concept: topic.concept,
         spokenScript: topic.spokenScript,
-        userMessage: promptText,
+        userMessage: apiQuestion,
         languageMode: mode === 'hinglish' ? 'hinglish' : languageMode,
-        history: messages,
+        history: nextMessages,
       });
       setMessages((prev) => [...prev, { role: 'assistant', text: res.reply }]);
     } catch (err) {
@@ -60,29 +62,36 @@ export function AITeacherDrawer({ topic, skillName, languageMode, user, onRequir
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
-      <div className="w-full max-w-md h-full bg-white dark:bg-[#131916] border-l border-[#E4E9E5] dark:border-[#222C26] flex flex-col">
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div
+        className="fixed inset-0 bg-black/35 backdrop-blur-xs"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div className="relative z-10 w-full max-w-lg h-full bg-white dark:bg-[#131916] border-l border-[#E4E9E5] dark:border-[#222C26] flex flex-col">
         <div className="px-5 py-4 border-b border-[#E4E9E5] dark:border-[#222C26] flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#15803D] dark:text-[#34D399]">
               <MessageSquare className="w-3.5 h-3.5" />
               <span>AI Teacher • {languageMode === 'hinglish' ? 'Hinglish' : 'English'}</span>
             </div>
-            <h3 className="text-sm font-semibold text-[#141A16] dark:text-[#E6ECE8] mt-1">
-              {topic.title}
+            <h3 className="font-semibold text-sm text-[#141A16] dark:text-[#E6ECE8] mt-1 truncate">
+              {renderFormattedText(topic.title)}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#526056] dark:text-[#96A59B] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] cursor-pointer"
+            aria-label="Close AI Teacher"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#526056] dark:text-[#96A59B] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 border-b border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D]">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-[#526056] dark:text-[#96A59B] mb-2">
+        <div className="p-3.5 border-b border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B] mb-2">
             Quick Coaching Prompts
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -94,7 +103,7 @@ export function AITeacherDrawer({ topic, skillName, languageMode, user, onRequir
                   type="button"
                   disabled={loading}
                   onClick={() => runPrompt(act.id)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-white dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Icon className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399] shrink-0" />
                   <span className="truncate">{act.label}</span>
@@ -108,7 +117,7 @@ export function AITeacherDrawer({ topic, skillName, languageMode, user, onRequir
           {messages.length === 0 && (
             <div className="rounded-lg border border-dashed border-[#E4E9E5] dark:border-[#222C26] p-5 text-center space-y-1.5">
               <p className="text-sm font-medium text-[#141A16] dark:text-[#E6ECE8]">
-                Stuck on "{topic.title}"?
+                Stuck on “{renderFormattedText(topic.title)}”?
               </p>
               <p className="text-xs text-[#526056] dark:text-[#96A59B] leading-[1.6]">
                 Click a quick coaching button above or ask any doubt in English or Hinglish.
@@ -160,12 +169,12 @@ export function AITeacherDrawer({ topic, skillName, languageMode, user, onRequir
             onChange={(e) => setQuestion(e.target.value)}
             disabled={loading}
             placeholder="Ask a custom follow-up question..."
-            className="flex-1 px-3.5 py-2 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] placeholder:text-[#526056]/60 focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
+            className="flex-1 min-h-[44px] px-3.5 py-2 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] placeholder:text-[#526056]/60 focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
           />
           <button
             type="submit"
             disabled={loading || !question.trim()}
-            className="p-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white cursor-pointer"
           >
             <Send className="w-4 h-4" />
           </button>

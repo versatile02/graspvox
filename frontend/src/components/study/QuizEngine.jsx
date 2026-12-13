@@ -9,9 +9,9 @@ import {
   Trophy,
   AlertCircle,
 } from 'lucide-react';
-import { fisherYatesShuffle } from '../utils/shuffle.js';
-import { generateAIQuiz } from '../services/api.js';
-import { renderFormattedText } from '../utils/formatText.jsx';
+import { fisherYatesShuffle } from '../../utils/shuffle.js';
+import { generateAIQuiz } from '../../services/api.js';
+import { renderFormattedText } from '../../utils/formatText.jsx';
 
 export function QuizEngine({
   skill,
@@ -29,7 +29,6 @@ export function QuizEngine({
   const [difficulty, setDifficulty] = useState('Medium');
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
-  const [translatingId, setTranslatingId] = useState(null);
 
   const shuffledQuizzes = useMemo(() => {
     const qs = fisherYatesShuffle(skill.quizzes || []);
@@ -94,21 +93,17 @@ export function QuizEngine({
     }
   };
 
-  const handleTranslateExplanation = async () => {
-    setGenError('Switch global EN / Hinglish mode in the top bar for pre-seeded explanations.');
-  };
-
   const pct = totalCount ? Math.round((scoreCount / totalCount) * 100) : 0;
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="font-semibold text-[#141A16] dark:text-[#E6ECE8] text-sm sm:text-base">
             Shuffled Assessment ({totalCount} Questions)
           </h3>
           <p className="text-xs text-[#526056] dark:text-[#96A59B] mt-0.5">
-            Question order and options are Fisher-Yates shuffled on every attempt.
+            Question order and answer options are Fisher-Yates shuffled every attempt.
           </p>
         </div>
 
@@ -117,7 +112,7 @@ export function QuizEngine({
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value)}
             disabled={generating}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
+            className="min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
           >
             <option value="Easy">Easy</option>
             <option value="Medium">Medium</option>
@@ -128,7 +123,7 @@ export function QuizEngine({
             type="button"
             disabled={generating}
             onClick={handleGenerateAIQuiz}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 text-white text-xs font-medium transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 text-white text-xs font-medium transition-colors cursor-pointer"
           >
             {generating ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -141,7 +136,7 @@ export function QuizEngine({
           <button
             type="button"
             onClick={handleRetry}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry Shuffled</span>
@@ -150,7 +145,7 @@ export function QuizEngine({
       </div>
 
       {genError && (
-        <div className="rounded-lg p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-[#B45309] dark:text-amber-400 flex items-center gap-2">
+        <div className="rounded-lg p-3.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-[#B45309] dark:text-amber-400 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{genError}</span>
         </div>
@@ -158,7 +153,7 @@ export function QuizEngine({
 
       {submitted && (
         <div
-          className={`rounded-lg border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          className={`rounded-xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
             pct >= 60
               ? 'bg-[#ECFDF5] dark:bg-[#112419] border-[#BBF7D0] dark:border-[#1E3A2B]'
               : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900'
@@ -166,7 +161,7 @@ export function QuizEngine({
         >
           <div className="flex items-center gap-3">
             <div
-              className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+              className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
                 pct >= 60
                   ? 'bg-white/80 text-[#15803D] dark:bg-[#1B241F] dark:text-[#34D399]'
                   : 'bg-amber-100 text-[#B45309] dark:bg-amber-900/50 dark:text-amber-400'
@@ -183,7 +178,7 @@ export function QuizEngine({
                   ? 'Strong accuracy — interview ready.'
                   : pct >= 60
                     ? 'Passing score — review missed explanations below.'
-                    : 'Flagged for review (< 60%) on Dashboard — revisit Understand & Speak tabs.'}
+                    : 'Flagged for review (< 60%) on My Dashboard — revisit Understand & Speak tabs.'}
               </p>
             </div>
           </div>
@@ -191,7 +186,7 @@ export function QuizEngine({
           <button
             type="button"
             onClick={handleRetry}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry Shuffled</span>
@@ -200,7 +195,7 @@ export function QuizEngine({
       )}
 
       {totalCount === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-8 text-center text-sm text-[#526056] dark:text-[#96A59B]">
+        <div className="rounded-xl border border-dashed border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-8 text-center text-sm text-[#526056] dark:text-[#96A59B]">
           No quiz questions yet for {skill.name}. Click “Generate AI Quiz” above.
         </div>
       ) : (
@@ -214,7 +209,7 @@ export function QuizEngine({
             return (
               <div
                 key={q.id}
-                className="rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 space-y-3.5"
+                className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 space-y-3.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold text-[#141A16] dark:text-[#E6ECE8] text-[15px] leading-[1.6]">
@@ -261,14 +256,14 @@ export function QuizEngine({
                         type="button"
                         disabled={isAnswered}
                         onClick={() => handleSelectOption(q.id, opt)}
-                        className={`w-full text-left px-3.5 py-2.5 rounded-lg border text-sm flex items-center gap-3 transition-colors ${
+                        className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border text-sm flex items-center gap-3 transition-colors ${
                           isAnswered ? 'cursor-default' : 'cursor-pointer'
                         } ${btnStyle}`}
                       >
                         <span className="w-6 h-6 shrink-0 rounded bg-white dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26] flex items-center justify-center text-xs font-semibold text-[#526056] dark:text-[#96A59B]">
                           {letter}
                         </span>
-                        <span>{renderFormattedText(opt)}</span>
+                        <span className="leading-snug">{renderFormattedText(opt)}</span>
                       </button>
                     );
                   })}
@@ -281,17 +276,10 @@ export function QuizEngine({
                         Explanation {showHinglish && q.explanationHinglish ? '(Hinglish)' : ''}
                       </span>
                       {!q.explanationHinglish && (
-                        <button
-                          type="button"
-                          disabled={translatingId === q.id}
-                          onClick={() => handleTranslateExplanation(q)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
-                        >
-                          <Languages className="w-3.5 h-3.5" />
-                          <span>
-                            {translatingId === q.id ? 'Translating...' : 'Translate to Hinglish'}
-                          </span>
-                        </button>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#526056] dark:text-[#96A59B]">
+                          <Languages className="w-3 h-3" />
+                          Toggle Hinglish in sidebar
+                        </span>
                       )}
                     </div>
                     <p className="text-[#526056] dark:text-[#96A59B] leading-[1.65]">

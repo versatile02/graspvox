@@ -89,10 +89,10 @@ export function CodeBlock({ code, language = 'java' }) {
     }
   };
 
-  const lines = code.split('\n');
+  const lines = String(code || '').split('\n');
 
   return (
-    <div className="rounded-lg overflow-hidden border border-[#222C26] bg-[#141A16] dark:bg-[#0B0F0D] text-[#E6ECE8]">
+    <div className="rounded-lg overflow-hidden border border-[#222C26] bg-[#141A16] dark:bg-[#0B0F0D] text-[#E6ECE8] max-w-full">
       <div className="flex items-center justify-between px-3.5 py-2 bg-[#1B241F] dark:bg-[#131916] border-b border-[#222C26] text-xs text-[#96A59B]">
         <span className="flex items-center gap-1.5 font-mono uppercase tracking-wider text-[11px]">
           <Terminal className="w-3.5 h-3.5 text-[#34D399]" />
@@ -101,7 +101,7 @@ export function CodeBlock({ code, language = 'java' }) {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[#222C26] text-[#E6ECE8] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded hover:bg-[#222C26] text-[#E6ECE8] transition-colors cursor-pointer"
         >
           {copied ? (
             <>

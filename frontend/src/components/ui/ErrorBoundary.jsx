@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { DB_STORAGE_KEY } from '../utils/storage.js';
+import { DB_STORAGE_KEY } from '../../utils/storage.js';
 
 export class ErrorBoundary extends Component {
   constructor(props) {
@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component {
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reload Page</span>
@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component {
             <button
               type="button"
               onClick={this.handleResetStorage}
-              className="px-4 py-2 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] cursor-pointer"
+              className="px-4 py-2.5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] cursor-pointer"
             >
               Reset Local Cache
             </button>

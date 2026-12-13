@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, LogIn, UserPlus, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { GraspvoxLogo } from './GraspvoxLogo.jsx';
-import { googleSignIn, loginUser, registerUser } from '../services/api.js';
+import { googleSignIn, loginUser, registerUser } from '../../services/api.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
@@ -42,10 +42,11 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
           },
         });
         googleBtnRef.current.innerHTML = '';
+        const btnWidth = Math.min(340, Math.max(240, window.innerWidth - 72));
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           theme: 'outline',
           size: 'large',
-          width: 340,
+          width: btnWidth,
           text: 'continue_with',
         });
         return true;
@@ -98,16 +99,16 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
     >
       <div className="w-full max-w-md rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E4E9E5] dark:border-[#222C26] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <GraspvoxLogo className="w-7 h-7" />
-            <div>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GraspvoxLogo className="w-7 h-7 shrink-0" />
+            <div className="min-w-0">
               <h2
                 id="auth-modal-title"
-                className="font-semibold text-sm text-[#141A16] dark:text-[#E6ECE8]"
+                className="font-semibold text-sm text-[#141A16] dark:text-[#E6ECE8] truncate"
               >
                 {mode === 'login' ? 'Sign in to Graspvox' : 'Create your Graspvox account'}
               </h2>
-              <p className="text-[11px] text-[#526056] dark:text-[#96A59B]">
+              <p className="text-[11px] text-[#526056] dark:text-[#96A59B] truncate">
                 Sync progress, quiz readiness & custom skills across devices
               </p>
             </div>
@@ -116,7 +117,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
             type="button"
             onClick={onClose}
             aria-label="Close sign in dialog"
-            className="p-1.5 rounded-lg text-[#526056] dark:text-[#96A59B] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#526056] dark:text-[#96A59B] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -130,7 +131,6 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
             </div>
           )}
 
-          {/* Mode Tabs */}
           <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F3F6F4] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26]">
             <button
               type="button"
@@ -138,7 +138,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
                 setMode('login');
                 setError('');
               }}
-              className={`py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+              className={`min-h-[40px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 mode === 'login'
                   ? 'bg-white dark:bg-[#131916] text-[#15803D] dark:text-[#34D399] border border-[#E4E9E5] dark:border-[#222C26]'
                   : 'text-[#526056] dark:text-[#96A59B]'
@@ -152,7 +152,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
                 setMode('register');
                 setError('');
               }}
-              className={`py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+              className={`min-h-[40px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 mode === 'register'
                   ? 'bg-white dark:bg-[#131916] text-[#15803D] dark:text-[#34D399] border border-[#E4E9E5] dark:border-[#222C26]'
                   : 'text-[#526056] dark:text-[#96A59B]'
@@ -175,7 +175,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Arham Uddin"
-                  className="w-full px-3.5 py-2 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
                 />
               </div>
             )}
@@ -190,7 +190,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-3.5 py-2 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
+                className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
               />
             </div>
 
@@ -205,7 +205,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min 6 characters"
-                className="w-full px-3.5 py-2 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
+                className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
               />
             </div>
 
@@ -219,7 +219,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 text-white text-sm font-medium transition-colors cursor-pointer"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 text-white text-sm font-medium transition-colors cursor-pointer"
             >
               {loading ? (
                 <>
@@ -240,7 +240,6 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
             </button>
           </form>
 
-          {/* Divider + Google Sign-In */}
           <div className="relative flex items-center py-1">
             <div className="flex-grow border-t border-[#E4E9E5] dark:border-[#222C26]" />
             <span className="mx-3 text-[11px] uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
@@ -250,7 +249,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
           </div>
 
           {hasGoogleClient ? (
-            <div className="flex justify-center">
+            <div className="flex justify-center overflow-hidden">
               <div ref={googleBtnRef} />
             </div>
           ) : (
@@ -263,7 +262,7 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
           <button
             type="button"
             onClick={onClose}
-            className="w-full text-center text-xs text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] cursor-pointer pt-1"
+            className="w-full min-h-[40px] text-center text-xs text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] cursor-pointer"
           >
             Continue browsing in Guest Preview Mode
           </button>

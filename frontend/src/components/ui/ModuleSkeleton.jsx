@@ -1,4 +1,4 @@
-export function ModuleSkeleton({ label = 'Generating 4-stage interview module...' }) {
+export function ModuleSkeleton({ label = 'Loading module...' }) {
   return (
     <div className="space-y-4 animate-pulse" aria-busy="true">
       <div className="rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-6 space-y-4">
@@ -12,7 +12,7 @@ export function ModuleSkeleton({ label = 'Generating 4-stage interview module...
         <p className="text-xs font-medium text-[#15803D] dark:text-[#34D399]">{label}</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-9 rounded-lg bg-[#F3F6F4] dark:bg-[#1B241F]" />
+            <div key={i} className="h-11 rounded-lg bg-[#F3F6F4] dark:bg-[#1B241F]" />
           ))}
         </div>
       </div>
