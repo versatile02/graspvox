@@ -1,7 +1,9 @@
 package com.graspvox.api.service;
 
+import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.graspvox.api.config.AppProperties;
@@ -28,23 +30,22 @@ public class GeminiService {
             "gemini-2.5-flash"
     );
 
+    private static final ObjectMapper LENIENT_JSON_MAPPER = JsonMapper.builder()
+            .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+            .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
+            .enable(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)
+            .build();
+
     private final AppProperties appProperties;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
 
     public JsonNode generateJsonPrompt(String prompt, double temperature) {
-        String rawText = callGemini(prompt, true, temperature);
-        try {
-            String cleaned = rawText
-                    .replaceFirst("^```json\\s*", "")
-                    .replaceFirst("^```\\s*", "")
-                    .replaceFirst("\\s*```$", "")
-                    .trim();
-            return objectMapper.readTree(cleaned);
-        } catch (Exception ex) {
-            log.warn("Malformed Gemini JSON output: {}", ex.getMessage());
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI returned malformed structured data. Please retry.");
+        GeminiResult result = executeAcrossModels(prompt, true, temperature);
+        if (result.parsedJson() != null) {
+            return result.parsedJson();
         }
+        throw new ApiException(HttpStatus.BAD_GATEWAY, "AI returned malformed structured data. Please retry.");
     }
 
     public String generateTeacherReply(TeacherChatRequest req) {
@@ -87,10 +88,10 @@ public class GeminiService {
                 req.userMessage()
         );
 
-        return callGemini(prompt, false, 0.5);
+        return executeAcrossModels(prompt, false, 0.5).rawText();
     }
 
-    private String callGemini(String prompt, boolean jsonMode, double temperature) {
+    private GeminiResult executeAcrossModels(String prompt, boolean jsonMode, double temperature) {
         String apiKey = appProperties.getGemini().getApiKey();
         if (apiKey == null || apiKey.isBlank() || apiKey.contains("your_gemini_api_key")) {
             throw new ApiException(
@@ -109,6 +110,7 @@ public class GeminiService {
         genCfg.put("temperature", temperature);
         if (jsonMode) {
             genCfg.put("responseMimeType", "application/json");
+            genCfg.put("maxOutputTokens", 8192);
         }
 
         HttpHeaders headers = new HttpHeaders();
@@ -131,8 +133,26 @@ public class GeminiService {
                     );
                     JsonNode root = objectMapper.readTree(res.getBody());
                     String text = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-                    if (!text.isBlank()) {
-                        return text;
+                    if (text.isBlank()) {
+                        lastError = "AI returned an empty response. Please retry.";
+                        break;
+                    }
+
+                    if (!jsonMode) {
+                        return new GeminiResult(text, null);
+                    }
+
+                    JsonNode parsed = tryParseJson(text);
+                    if (parsed != null) {
+                        return new GeminiResult(text, parsed);
+                    }
+
+                    String preview = text.length() > 240 ? text.substring(0, 240) + "..." : text;
+                    log.warn("Gemini model {} (attempt {}) returned malformed JSON (len={}): {}", model, attempt, text.length(), preview);
+                    lastError = "AI returned malformed structured data. Please retry.";
+                    lastStatus = HttpStatus.BAD_GATEWAY;
+                    if (attempt == 1) {
+                        continue; // Retry same model once, then fall back to next model
                     }
                     break;
                 } catch (HttpStatusCodeException ex) {
@@ -158,14 +178,10 @@ public class GeminiService {
 
                     if (code == 500 || code == 503) {
                         if (attempt == 1) {
-                            try {
-                                Thread.sleep(700);
-                            } catch (InterruptedException ie) {
-                                Thread.currentThread().interrupt();
-                            }
+                            sleepQuietly(700);
                             continue;
                         }
-                        break; // Try next model
+                        break;
                     }
 
                     if (code == 429) {
@@ -174,14 +190,60 @@ public class GeminiService {
 
                     throw new ApiException(lastStatus, lastError);
                 } catch (Exception ex) {
-                    log.warn("Gemini model {} error: {}", model, ex.getMessage());
-                    lastError = ex.getMessage();
-                    break;
+                    log.warn("Gemini model {} (attempt {}) I/O or parse error: {}", model, attempt, ex.getMessage());
+                    lastError = ex.getMessage() != null ? ex.getMessage() : "Unable to reach Gemini API.";
+                    lastStatus = HttpStatus.GATEWAY_TIMEOUT;
+                    break; // Fall back to next model
                 }
             }
         }
 
         throw new ApiException(lastStatus, lastError);
+    }
+
+    private JsonNode tryParseJson(String rawText) {
+        String cleaned = rawText
+                .replaceAll("(?s)^\\s*```(?:json)?\\s*", "")
+                .replaceAll("(?s)\\s*```\\s*$", "")
+                .trim();
+
+        JsonNode parsed = parseLenient(cleaned);
+        if (parsed != null) {
+            return parsed;
+        }
+
+        int objStart = cleaned.indexOf('{');
+        int objEnd = cleaned.lastIndexOf('}');
+        if (objStart >= 0 && objEnd > objStart) {
+            parsed = parseLenient(cleaned.substring(objStart, objEnd + 1));
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+
+        int arrStart = cleaned.indexOf('[');
+        int arrEnd = cleaned.lastIndexOf(']');
+        if (arrStart >= 0 && arrEnd > arrStart) {
+            return parseLenient(cleaned.substring(arrStart, arrEnd + 1));
+        }
+
+        return null;
+    }
+
+    private JsonNode parseLenient(String candidate) {
+        try {
+            return LENIENT_JSON_MAPPER.readTree(candidate);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private String extractGeminiMessage(String body, String fallback) {
@@ -192,5 +254,8 @@ public class GeminiService {
         } catch (Exception e) {
             return fallback;
         }
+    }
+
+    private record GeminiResult(String rawText, JsonNode parsedJson) {
     }
 }

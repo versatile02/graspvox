@@ -74,14 +74,13 @@ public class SkillService {
                       "priority": "Must-Know",
                       "difficulty": "Beginner",
                       "roundType": "Theory",
-                      "concept": "Clear 3-4 sentence beginner mental model + real-world analogy.",
+                      "concept": "Clear 2-3 sentence beginner mental model + real-world analogy.",
                       "conceptHinglish": "Natural Romanized Hinglish translation keeping English technical terms.",
-                      "codeSnippet": "Concise, clean idiomatic code/architecture example",
-                      "spokenScript": "Crisp 45-60 second spoken interview answer in confident conversational English.",
-                      "spokenScriptHinglish": "1-2 sentence Hinglish summary of the spoken answer.",
+                      "codeSnippet": "Short, clean idiomatic code/architecture snippet (4-8 lines max)",
+                      "spokenScript": "Crisp 45-second spoken interview answer in confident conversational English.",
+                      "spokenScriptHinglish": "1-sentence Hinglish summary of the spoken answer.",
                       "crossQuestions": [
-                        { "q": "Likely follow-up question 1", "a": "Crisp answer 1", "aHinglish": "Short Hinglish answer 1" },
-                        { "q": "Likely follow-up question 2", "a": "Crisp answer 2", "aHinglish": "Short Hinglish answer 2" }
+                        { "q": "Likely follow-up question 1", "a": "Crisp 1-2 sentence answer", "aHinglish": "Short Hinglish answer" }
                       ]
                     }
                   ],
@@ -90,7 +89,7 @@ public class SkillService {
                       "id": "%s-p1",
                       "title": "Practical coding/scenario challenge",
                       "difficulty": "Easy",
-                      "prompt": "Clear problem prompt",
+                      "prompt": "Clear concise problem prompt",
                       "hint": "Helpful step-by-step hint",
                       "hintHinglish": "Hint in Hinglish",
                       "solution": "Clean solution code or architecture"
@@ -102,12 +101,12 @@ public class SkillService {
                       "question": "Realistic MCQ testing conceptual depth",
                       "options": ["Option A", "Option B", "Option C", "Option D"],
                       "correctAnswer": "Exact matching text of one of the 4 options",
-                      "explanation": "Why this option is correct",
-                      "explanationHinglish": "Why this is right in Hinglish"
+                      "explanation": "Concise explanation why this option is correct",
+                      "explanationHinglish": "Concise Hinglish explanation"
                     }
                   ]
                 }
-                Provide 5 chronological topics (Beginner -> Intermediate -> Advanced, mixing Theory/Coding/System Design and Must-Know/High-Frequency/Tricky / Deep-Dive), 3 practice problems, and 5 quiz MCQs. Ensure every correctAnswer matches one option string verbatim.
+                Provide 4 chronological topics (Beginner -> Intermediate -> Advanced, mixing Theory/Coding/System Design and Must-Know/High-Frequency/Tricky / Deep-Dive), 2 practice problems, and 4 quiz MCQs. Keep string values single-line or properly JSON-escaped (use \\n inside codeSnippet). Ensure every correctAnswer matches one option string verbatim.
                 """.formatted(cleanName, cleanName, cleanName, slug, slug, slug);
 
         JsonNode generated = geminiService.generateJsonPrompt(prompt, 0.35);

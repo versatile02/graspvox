@@ -12,7 +12,7 @@ public class RestClientConfig {
     public RestTemplate restTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(15_000);
-        factory.setReadTimeout(45_000);
+        factory.setReadTimeout(95_000);
         return new RestTemplate(factory);
     }
 }
