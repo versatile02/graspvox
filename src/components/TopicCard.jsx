@@ -1,0 +1,343 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Circle,
+  ChevronDown,
+  ChevronUp,
+  Mic,
+  Lightbulb,
+  Code2,
+  HelpCircle,
+  Play,
+  Square,
+  RotateCcw,
+  Languages,
+  MessageSquare,
+  Loader2,
+} from 'lucide-react';
+import { CodeBlock } from './CodeBlock.jsx';
+import { translateTopicToHinglish, MISSING_KEY_MESSAGE } from '../services/gemini.js';
+
+const TAG_STYLES = {
+  'Must-Know':
+    'bg-rose-50 text-[#BE123C] border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-900',
+  'Frequently Asked':
+    'bg-amber-50 text-[#B45309] border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900',
+  Tricky:
+    'bg-[#F3F6F4] text-[#526056] border-[#E4E9E5] dark:bg-[#1B241F] dark:text-[#96A59B] dark:border-[#222C26]',
+};
+
+export function TopicCard({
+  topic,
+  skillId,
+  moduleLabel,
+  stage = 'all',
+  languageMode = 'en',
+  onToggleMastered,
+  onCacheTopicHinglish,
+  onOpenTeacher,
+  onNotify,
+}) {
+  const [openFollowUps, setOpenFollowUps] = useState(stage === 'speak');
+  const [showHinglishMeaning, setShowHinglishMeaning] = useState(false);
+  const [rehearsing, setRehearsing] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [translating, setTranslating] = useState(false);
+  const [translateErr, setTranslateErr] = useState('');
+
+  useEffect(() => {
+    if (!rehearsing) return;
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [rehearsing]);
+
+  const handleTranslateHinglish = async () => {
+    if (topic.conceptHinglish && topic.spokenScriptHinglish) return;
+    setTranslating(true);
+    setTranslateErr('');
+    try {
+      const translated = await translateTopicToHinglish(topic);
+      onCacheTopicHinglish(skillId, topic.id, translated);
+      setShowHinglishMeaning(true);
+    } catch (err) {
+      setTranslateErr(err.message);
+      if (err.message === MISSING_KEY_MESSAGE && onNotify) {
+        onNotify(MISSING_KEY_MESSAGE);
+      }
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const tagClass =
+    TAG_STYLES[topic.tag] ||
+    'bg-[#F3F6F4] text-[#526056] border-[#E4E9E5] dark:bg-[#1B241F] dark:text-[#96A59B] dark:border-[#222C26]';
+
+  const isHinglish = languageMode === 'hinglish';
+  const showUnderstand = stage === 'understand' || stage === 'all';
+  const showSpeak = stage === 'speak' || stage === 'all';
+  const codeText = topic.codeSnippet || topic.code || '';
+
+  return (
+    <article
+      id={topic.id}
+      className={`rounded-lg border transition-colors p-5 sm:p-6 bg-white dark:bg-[#131916] ${
+        topic.mastered
+          ? 'border-[#BBF7D0] dark:border-[#1E3A2B]'
+          : 'border-[#E4E9E5] dark:border-[#222C26]'
+      }`}
+    >
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[#E4E9E5] dark:border-[#222C26]">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${tagClass}`}
+            >
+              {topic.tag}
+            </span>
+            {moduleLabel && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-[#F3F6F4] dark:bg-[#1B241F] text-[#526056] dark:text-[#96A59B]">
+                {moduleLabel}
+              </span>
+            )}
+            {topic.mastered && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0] dark:bg-[#112419] dark:text-[#34D399] dark:border-[#1E3A2B]">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Mastered
+              </span>
+            )}
+          </div>
+          <h3 className="text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8] tracking-tight">
+            {topic.title}
+          </h3>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenTeacher && (
+            <button
+              type="button"
+              onClick={() => onOpenTeacher(topic)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Ask AI Teacher</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onToggleMastered(skillId, topic.id)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+              topic.mastered
+                ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
+                : 'bg-[#15803D] border-[#15803D] text-white hover:bg-[#166534] dark:bg-[#166534] dark:border-[#166534] dark:hover:bg-[#15803D]'
+            }`}
+          >
+            {topic.mastered ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Mastered</span>
+              </>
+            ) : (
+              <>
+                <Circle className="w-3.5 h-3.5" />
+                <span>Mark as Mastered</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* STAGE 1: UNDERSTAND */}
+      {showUnderstand && (
+        <>
+          <div className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
+                <Lightbulb className="w-3.5 h-3.5 text-[#B45309] dark:text-amber-400" />
+                Concept Explanation
+                {isHinglish && topic.conceptHinglish && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/30 text-[#B45309] dark:text-amber-400 text-[10px]">
+                    Hinglish
+                  </span>
+                )}
+              </h4>
+
+              {!topic.conceptHinglish && (
+                <button
+                  type="button"
+                  disabled={translating}
+                  onClick={handleTranslateHinglish}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {translating ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Languages className="w-3.5 h-3.5" />
+                  )}
+                  <span>{translating ? 'Translating...' : 'Translate to Hinglish'}</span>
+                </button>
+              )}
+            </div>
+
+            <p className="text-[15px] leading-[1.65] text-[#141A16] dark:text-[#E6ECE8]">
+              {isHinglish && topic.conceptHinglish
+                ? topic.conceptHinglish
+                : topic.concept}
+            </p>
+
+            {isHinglish && !topic.conceptHinglish && (
+              <p className="text-xs text-[#B45309] dark:text-amber-400">
+                Hinglish translation not cached yet — click “Translate to Hinglish” to generate & cache it.
+              </p>
+            )}
+
+            {translateErr && (
+              <p className="text-xs text-[#B45309] dark:text-amber-400">{translateErr}</p>
+            )}
+          </div>
+
+          {codeText && (
+            <div className="mt-5 space-y-2">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
+                <Code2 className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
+                Code / Architecture Snippet
+              </h4>
+              <CodeBlock code={codeText} language={topic.codeLanguage || 'java'} />
+            </div>
+          )}
+        </>
+      )}
+
+      {/* STAGE 2: SPEAK */}
+      {showSpeak && (
+        <>
+          <div className="mt-5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] border-l-4 border-l-[#15803D] dark:border-l-[#34D399] bg-[#FAFBF9] dark:bg-[#0B0F0D] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#15803D] dark:text-[#34D399]">
+                <Mic className="w-3.5 h-3.5" />
+                Say This in the Interview (English • 45–60s)
+              </h4>
+              <div className="flex items-center gap-1.5 text-xs">
+                <span
+                  className={`font-mono px-2 py-0.5 rounded border ${
+                    seconds > 60
+                      ? 'bg-rose-50 border-rose-200 text-[#BE123C] dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-400'
+                      : 'bg-white border-[#E4E9E5] text-[#526056] dark:bg-[#131916] dark:border-[#222C26] dark:text-[#96A59B]'
+                  }`}
+                >
+                  {seconds}s / 60s
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRehearsing((r) => !r)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer"
+                >
+                  {rehearsing ? (
+                    <>
+                      <Square className="w-3 h-3" /> Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" /> Rehearse
+                    </>
+                  )}
+                </button>
+                {seconds > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRehearsing(false);
+                      setSeconds(0);
+                    }}
+                    className="p-1 rounded text-[#526056] dark:text-[#96A59B] hover:bg-[#E4E9E5] dark:hover:bg-[#222C26] cursor-pointer"
+                    title="Reset timer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <p className="text-[15px] leading-[1.65] text-[#141A16] dark:text-[#E6ECE8] font-medium">
+              “{topic.spokenScript}”
+            </p>
+
+            {(isHinglish || topic.spokenScriptHinglish) && (
+              <div className="pt-2.5 border-t border-[#E4E9E5] dark:border-[#222C26]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowHinglishMeaning((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    <span>
+                      {showHinglishMeaning
+                        ? 'Hide Hinglish meaning'
+                        : 'Samajhne ke liye (Hinglish meaning)'}
+                    </span>
+                  </button>
+                  {!topic.spokenScriptHinglish && (
+                    <button
+                      type="button"
+                      disabled={translating}
+                      onClick={handleTranslateHinglish}
+                      className="text-xs font-medium text-[#B45309] dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                      {translating ? 'Translating...' : 'Generate Hinglish Meaning'}
+                    </button>
+                  )}
+                </div>
+                {showHinglishMeaning && topic.spokenScriptHinglish && (
+                  <p className="mt-2 text-xs sm:text-sm leading-[1.65] text-[#526056] dark:text-[#96A59B] bg-white dark:bg-[#131916] rounded-lg p-3 border border-[#E4E9E5] dark:border-[#222C26]">
+                    {topic.spokenScriptHinglish}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {topic.crossQuestions?.length > 0 && (
+            <div className="mt-4 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setOpenFollowUps((o) => !o)}
+                className="w-full flex items-center justify-between px-4 py-2.5 bg-[#FAFBF9] dark:bg-[#0B0F0D] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] text-left transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
+                  <HelpCircle className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
+                  Cross-Questions & Traps ({topic.crossQuestions.length})
+                </span>
+                {openFollowUps ? (
+                  <ChevronUp className="w-4 h-4 text-[#526056]" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#526056]" />
+                )}
+              </button>
+
+              {openFollowUps && (
+                <div className="divide-y divide-[#E4E9E5] dark:divide-[#222C26] bg-white dark:bg-[#131916]">
+                  {topic.crossQuestions.map((item, idx) => (
+                    <div key={idx} className="p-4 space-y-1.5">
+                      <p className="text-sm font-semibold text-[#141A16] dark:text-[#E6ECE8]">
+                        Q: {item.q}
+                      </p>
+                      <p className="text-sm leading-[1.65] text-[#526056] dark:text-[#96A59B]">
+                        <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
+                          Answer:{' '}
+                        </span>
+                        {isHinglish && item.aHinglish ? item.aHinglish : item.a}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </article>
+  );
+}

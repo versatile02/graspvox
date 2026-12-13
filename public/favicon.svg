@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="8" fill="#15803D"/>
+  <!-- Minimal geometric structure / brain-node frame -->
+  <path d="M11 9.5C8.5 9.5 7 11.4 7 13.8C7 15.1 7.6 16.2 8.5 16.9C7.8 17.7 7.5 18.8 7.8 20C8.3 21.6 9.8 22.5 11.5 22.5H13.5V9.5H11Z" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="11" cy="14" r="1.1" fill="#FFFFFF"/>
+  <circle cx="11" cy="18.2" r="1.1" fill="#FFFFFF"/>
+  <!-- Crisp speech / sound-wave clarity motif -->
+  <path d="M17.5 13V19" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <path d="M21 10.5V21.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24.5 14V18" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+</svg>
