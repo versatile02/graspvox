@@ -18,6 +18,6 @@ USER graspvox
 COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+ENV JAVA_OPTS="-XX:+UseContainerSupport -Xms128m -Xmx280m -XX:MaxMetaspaceSize=110m -XX:+UseSerialGC -Xss256k"
 
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
