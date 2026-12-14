@@ -239,73 +239,17 @@ export function SkillStudyPage() {
 
   return (
     <div className={`${isReadingTopic && contentsOpen ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-6`}>
-      {/* Breadcrumbs + Back Link */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-[#526056] dark:text-[#96A59B]"
-        >
-          {skill.isCustom ? (
-            <Link
-              to="/custom-prep"
-              className="hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
-            >
-              Custom AI Prep
-            </Link>
-          ) : (
-            <>
-              <Link
-                to="/paths"
-                className="hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
-              >
-                Career Paths
-              </Link>
-              {resolvedPath && (
-                <>
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                  <Link
-                    to={`/paths/${resolvedPath.id}`}
-                    className="hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
-                  >
-                    {resolvedPath.name}
-                  </Link>
-                </>
-              )}
-            </>
-          )}
-          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          <span className="font-medium text-[#141A16] dark:text-[#E6ECE8]">
-            {skill.name}
-          </span>
-        </nav>
-
-        <Link
-          to={backHref}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>{backLabel}</span>
-        </Link>
-      </div>
-
-      {/* Compact Skill Title + Clean 4-Stage Tabs (No heavy card wrapper) */}
+      {/* Skill Title + Clean 4-Stage Tabs */}
       <header className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#141A16] dark:text-[#E6ECE8] tracking-tight">
-              {skill.name}
-            </h1>
-            {skill.isCustom && (
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium border border-[#BBF7D0] dark:border-[#1E3A2B] bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399]">
-                Custom
-              </span>
-            )}
-          </div>
-
-          <span className="text-xs font-medium text-[#526056] dark:text-[#96A59B]">
-            <strong className="text-[#15803D] dark:text-[#34D399]">{pct}%</strong> · {doneTopics}/
-            {topics.length} mastered
-          </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#141A16] dark:text-[#E6ECE8] tracking-tight">
+            {skill.name}
+          </h1>
+          {skill.isCustom && (
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium border border-[#BBF7D0] dark:border-[#1E3A2B] bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399]">
+              Custom
+            </span>
+          )}
         </div>
 
         {/* 4-Stage Tabs */}
@@ -313,12 +257,6 @@ export function SkillStudyPage() {
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
-            const badge =
-              tab.id === 'understand' || tab.id === 'speak'
-                ? topics.length
-                : tab.id === 'practice'
-                  ? practiceList.length
-                  : quizzes.length;
 
             return (
               <button
@@ -333,15 +271,6 @@ export function SkillStudyPage() {
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] px-1.5 py-0.5 rounded ${
-                    active
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[#F3F6F4] dark:bg-[#1B241F] text-[#526056] dark:text-[#96A59B]'
-                  }`}
-                >
-                  {badge}
-                </span>
               </button>
             );
           })}
