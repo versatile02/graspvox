@@ -6,14 +6,9 @@ import {
   Timer,
   LayoutDashboard,
   Menu,
-  Sun,
-  Moon,
-  LogIn,
-  Info,
   X,
 } from 'lucide-react';
 import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
-import { useGraspvox } from '../../context/GraspvoxContext.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -29,12 +24,6 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }) {
-  const {
-    user,
-    darkMode,
-    setDarkMode,
-    requireAuth,
-  } = useGraspvox();
   const location = useLocation();
 
   const isRail = sidebarMode === 'rail';
@@ -71,8 +60,8 @@ export function Sidebar({
                   <span className="block font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8]">
                     Graspvox
                   </span>
-                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] truncate">
-                    Grasp the concept. Speak with clarity.
+                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] leading-tight whitespace-nowrap">
+                    Understand deeply. Speak clearly.
                   </span>
                 </div>
               </Link>
@@ -116,8 +105,8 @@ export function Sidebar({
                   <span className="block font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
                     Graspvox
                   </span>
-                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] truncate">
-                    Grasp the concept. Speak with clarity.
+                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] leading-tight whitespace-nowrap">
+                    Understand deeply. Speak clearly.
                   </span>
                 </div>
               </Link>
@@ -153,92 +142,6 @@ export function Sidebar({
           })}
         </nav>
 
-        {/* Compact Footer */}
-        <div
-          className={`border-t border-[#E2E8E4] dark:border-[#222C26] ${
-            rail ? 'p-2 space-y-2' : 'p-3 space-y-2'
-          }`}
-        >
-          <div className={`flex ${rail ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
-            <NavLink
-              to="/contact"
-              onClick={() => mobile && onCloseMobile()}
-              title="About & Contact"
-              className={({ isActive }) =>
-                `min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  rail ? 'w-11 px-0' : 'flex-1 px-2.5'
-                } ${
-                  isActive
-                    ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
-                    : 'bg-white dark:bg-[#0B0F0D] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
-                }`
-              }
-            >
-              <Info className="w-3.5 h-3.5 shrink-0" />
-              {!rail && <span className="truncate">About & Contact</span>}
-            </NavLink>
-
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#141A16] dark:hover:text-[#E6ECE8] transition-colors cursor-pointer ${
-                rail ? 'w-11' : 'w-10 shrink-0'
-              }`}
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {user ? (
-            <Link
-              to="/profile"
-              onClick={() => mobile && onCloseMobile()}
-              title={user.name}
-              className={`flex items-center ${
-                rail ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-              } min-h-[44px] rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] hover:border-[#15803D] transition-colors`}
-            >
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-6 h-6 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <span className="w-6 h-6 rounded-full bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399] text-xs font-semibold flex items-center justify-center shrink-0">
-                  {user.name?.[0]?.toUpperCase() || 'U'}
-                </span>
-              )}
-              {!rail && (
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] truncate">
-                    {user.name}
-                  </p>
-                  <p className="text-[10px] text-[#526056] dark:text-[#96A59B] truncate">
-                    View profile
-                  </p>
-                </div>
-              )}
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                if (mobile) onCloseMobile();
-                requireAuth('');
-              }}
-              title="Sign in"
-              className={`w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer ${
-                rail ? 'px-0' : 'px-3'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5 shrink-0" />
-              {!rail && <span>Sign In</span>}
-            </button>
-          )}
-        </div>
       </div>
     );
   };

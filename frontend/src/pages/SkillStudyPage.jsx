@@ -15,9 +15,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
-  List,
+  Menu,
   Mic,
-  PanelRightOpen,
   Search,
   SlidersHorizontal,
   Terminal,
@@ -25,7 +24,6 @@ import {
 } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import { TopicCard } from '../components/study/TopicCard.jsx';
-import { TopicPicker } from '../components/study/TopicPicker.jsx';
 import { PracticePanel } from '../components/study/PracticePanel.jsx';
 import { QuizEngine } from '../components/study/QuizEngine.jsx';
 import { renderFormattedText } from '../utils/formatText.jsx';
@@ -89,7 +87,7 @@ export function SkillStudyPage() {
 
   // null = subtopics list; number = reading that topic in focused view
   const [selectedIndex, setSelectedIndex] = useState(null);
-  const [contentsOpen, setContentsOpen] = useState(true);
+  const [contentsOpen, setContentsOpen] = useState(false);
 
   useEffect(() => {
     const t = searchParams.get('tab');
@@ -539,39 +537,29 @@ export function SkillStudyPage() {
               {/* Main Topic Content */}
               <div className="flex-1 min-w-0 w-full space-y-4">
                 {/* Top Navigation Bar */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedIndex(null)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:bg-[#FAFBF9] dark:hover:bg-[#0B0F0D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer shrink-0"
+                    onClick={() => {
+                      setContentsOpen(false);
+                      setSelectedIndex(null);
+                    }}
+                    title="Back to topics"
+                    aria-label="Back to topics"
+                    className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer shrink-0"
                   >
-                    <List className="w-3.5 h-3.5" />
-                    <span>All Topics</span>
+                    <ArrowLeft className="w-4 h-4" />
                   </button>
 
-                  {/* Dropdown on mobile/tablet OR when Contents rail is collapsed on desktop */}
-                  <div
-                    className={`flex items-center gap-1.5 min-w-0 flex-1 justify-end ${
-                      contentsOpen ? 'lg:hidden' : ''
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => setContentsOpen((o) => !o)}
+                    aria-expanded={contentsOpen}
+                    className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer shrink-0"
                   >
-                    <TopicPicker
-                      topics={filteredTopics}
-                      currentIndex={safeIndex}
-                      onSelect={selectTopic}
-                    />
-                  </div>
-
-                  {!contentsOpen && (
-                    <button
-                      type="button"
-                      onClick={() => setContentsOpen(true)}
-                      className="hidden lg:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] cursor-pointer shrink-0"
-                    >
-                      <PanelRightOpen className="w-3.5 h-3.5" />
-                      <span>Contents</span>
-                    </button>
-                  )}
+                    <Menu className="w-4 h-4" />
+                    <span>View Contents</span>
+                  </button>
                 </div>
 
                 {currentTopic && (
@@ -628,6 +616,72 @@ export function SkillStudyPage() {
                   )}
                 </div>
               </div>
+
+              {/* Right-Side Subtopics Contents Drawer (Mobile/Tablet < lg) */}
+              {contentsOpen && (
+                <div className="fixed inset-0 z-50 lg:hidden flex justify-end">
+                  <div
+                    className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+                    onClick={() => setContentsOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <aside className="relative z-10 w-80 max-w-[85vw] h-full bg-white dark:bg-[#131916] border-l border-[#E4E9E5] dark:border-[#222C26] flex flex-col shadow-xl">
+                    <div className="px-4 py-3.5 border-b border-[#E4E9E5] dark:border-[#222C26] flex items-center justify-between shrink-0">
+                      <div>
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#141A16] dark:text-[#E6ECE8]">
+                          Contents
+                        </h2>
+                        <p className="text-[11px] text-[#526056] dark:text-[#96A59B]">
+                          {doneTopics}/{topics.length} mastered
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setContentsOpen(false)}
+                        title="Close contents"
+                        aria-label="Close contents"
+                        className="p-1.5 rounded-lg text-[#526056] dark:text-[#96A59B] hover:bg-[#F3F6F4] dark:hover:bg-[#1B241F] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                      {filteredTopics.map((t, idx) => {
+                        const active = idx === safeIndex;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              selectTopic(idx);
+                              setContentsOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-lg flex items-start gap-2.5 transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399]'
+                                : 'text-[#526056] dark:text-[#96A59B] hover:bg-[#FAFBF9] dark:hover:bg-[#0B0F0D] hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
+                            }`}
+                          >
+                            <span className="pt-0.5 shrink-0">
+                              {t.mastered ? (
+                                <CheckCircle2 className="w-4 h-4 text-[#15803D] dark:text-[#34D399]" />
+                              ) : (
+                                <span className="font-mono text-[11px] opacity-70">
+                                  {String(t.orderIndex || idx + 1).padStart(2, '0')}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-xs font-medium leading-snug line-clamp-2">
+                              {t.title.replace(/[`*]/g, '')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </aside>
+                </div>
+              )}
 
               {/* Right-Side Subtopics Contents Sidebar (Desktop lg+) */}
               {contentsOpen && (

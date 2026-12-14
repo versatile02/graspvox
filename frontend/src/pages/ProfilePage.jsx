@@ -1,8 +1,6 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
   Compass,
-  LogOut,
   Mail,
   ShieldCheck,
   User as UserIcon,
@@ -11,8 +9,7 @@ import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import { calculateStreak } from '../utils/storage.js';
 
 export function ProfilePage() {
-  const { db, user, handleLogout } = useGraspvox();
-  const navigate = useNavigate();
+  const { db, user } = useGraspvox();
 
   if (!user) return null;
 
@@ -35,11 +32,6 @@ export function ProfilePage() {
     (sum, item) => sum + (item?.attempts || 0),
     0
   );
-
-  const onSignOut = () => {
-    handleLogout();
-    navigate('/', { replace: true });
-  };
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -138,26 +130,6 @@ export function ProfilePage() {
           <p className="text-xl font-bold text-[#141A16] dark:text-[#E6ECE8]">{quizAttempts}</p>
           <p className="text-[11px] text-[#526056] dark:text-[#96A59B] mt-0.5">Quizzes Taken</p>
         </div>
-      </section>
-
-      {/* Account Actions */}
-      <section className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <Link
-          to="/dashboard"
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors"
-        >
-          <span>Open Progress Dashboard</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 text-xs font-medium text-[#BE123C] dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sign Out</span>
-        </button>
       </section>
     </div>
   );

@@ -6,11 +6,9 @@ import {
   Timer,
   LayoutDashboard,
   Menu,
-  Sun,
-  Moon,
 } from 'lucide-react';
 import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
-import { useGraspvox } from '../../context/GraspvoxContext.jsx';
+import UserMenuBar from './UserMenuBar.jsx';
 
 const BOTTOM_NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -21,8 +19,6 @@ const BOTTOM_NAV = [
 ];
 
 export function MobileTopHeader({ onOpenMenu }) {
-  const { darkMode, setDarkMode } = useGraspvox();
-
   return (
     <header className="md:hidden sticky top-0 z-30 h-14 px-3 bg-white/95 dark:bg-[#131916]/95 backdrop-blur-xs border-b border-[#E4E9E5] dark:border-[#222C26] flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0">
@@ -43,14 +39,7 @@ export function MobileTopHeader({ onOpenMenu }) {
         </Link>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setDarkMode((d) => !d)}
-        aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-        className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] cursor-pointer shrink-0"
-      >
-        {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-      </button>
+      <UserMenuBar compact />
     </header>
   );
 }

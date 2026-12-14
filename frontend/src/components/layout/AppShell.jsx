@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar.jsx';
 import { MobileBottomNav, MobileTopHeader } from './MobileNav.jsx';
+import UserMenuBar from './UserMenuBar.jsx';
 import { AuthModal } from '../ui/AuthModal.jsx';
 import { ToastBanner } from '../ui/ToastBanner.jsx';
 import { AITeacherDrawer } from '../study/AITeacherDrawer.jsx';
@@ -60,7 +61,12 @@ export function AppShell() {
       <div className="flex-1 flex flex-col min-w-0">
         <MobileTopHeader onOpenMenu={() => setMobileOpen(true)} />
 
-        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-10 pb-24 md:pb-12 min-w-0">
+        {/* Desktop Top-Right Utility Bar */}
+        <div className="hidden md:flex items-center justify-end px-8 pt-4">
+          <UserMenuBar />
+        </div>
+
+        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 pb-24 md:pb-12 min-w-0">
           <Outlet />
         </main>
       </div>
