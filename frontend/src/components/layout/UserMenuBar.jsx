@@ -93,44 +93,45 @@ export default function UserMenuBar({ compact = false }) {
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 mt-2 w-60 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] shadow-lg shadow-black/5 dark:shadow-black/30 overflow-hidden z-50"
+              className="absolute right-0 mt-2 w-64 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] shadow-lg shadow-black/5 dark:shadow-black/35 overflow-hidden z-50"
             >
-              {/* Header */}
-              <div className="px-4 py-3.5 bg-[#FAFBF9] dark:bg-[#0B0F0D] border-b border-[#E4E9E5] dark:border-[#222C26] flex items-center gap-3">
+              {/* Stacked Profile Header Card */}
+              <div className="px-5 py-5 bg-gradient-to-b from-[#ECFDF5]/80 to-[#FAFBF9] dark:from-[#0F2419]/80 dark:to-[#131916] border-b border-[#E4E9E5] dark:border-[#222C26] flex flex-col items-start gap-3">
                 {user.avatarUrl || user.pictureUrl ? (
                   <img
                     src={user.avatarUrl || user.pictureUrl}
                     alt={user.name || 'User avatar'}
-                    className="w-10 h-10 rounded-full object-cover shrink-0 border border-[#E4E9E5] dark:border-[#222C26]"
+                    className="w-14 h-14 rounded-full object-cover border-2 border-[#15803D]/30 dark:border-[#34D399]/40"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-[#ECFDF5] dark:bg-[#064E3B]/60 text-[#15803D] dark:text-[#34D399] flex items-center justify-center text-sm font-semibold shrink-0">
+                  <div className="w-14 h-14 rounded-full bg-[#ECFDF5] dark:bg-[#064E3B]/70 text-[#15803D] dark:text-[#34D399] border-2 border-[#15803D]/30 dark:border-[#34D399]/40 flex items-center justify-center text-base font-semibold">
                     {getInitials(user.name)}
                   </div>
                 )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[#141A16] dark:text-[#E6ECE8] truncate">
+
+                <div className="min-w-0 w-full space-y-0.5">
+                  <p className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8] truncate">
                     {user.name}
                   </p>
                   <Link
                     to="/profile"
                     onClick={() => setMenuOpen(false)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline mt-0.5"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] underline underline-offset-4 hover:opacity-80 transition-opacity"
                   >
-                    <User className="w-3 h-3" />
+                    <User className="w-3.5 h-3.5" />
                     <span>View Profile</span>
                   </Link>
                 </div>
               </div>
 
               {/* Menu Links */}
-              <div className="p-1.5 space-y-0.5">
+              <div className="p-2 space-y-0.5">
                 <Link
                   to="/contact"
                   role="menuitem"
                   onClick={() => setMenuOpen(false)}
-                  className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-[#141A16] dark:text-[#E6ECE8] hover:bg-[#F3F6F4] dark:hover:bg-[#1B231E] transition-colors"
+                  className="min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-[#141A16] dark:text-[#E6ECE8] hover:bg-[#F3F6F4] dark:hover:bg-[#1B231E] transition-colors"
                 >
                   <Info className="w-4 h-4 text-[#526056] dark:text-[#96A59B]" />
                   <span>About & Contact</span>
@@ -140,7 +141,7 @@ export default function UserMenuBar({ compact = false }) {
                   type="button"
                   role="menuitem"
                   onClick={onSignOut}
-                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-[#BE123C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left"
+                  className="w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-[#BE123C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer text-left"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>

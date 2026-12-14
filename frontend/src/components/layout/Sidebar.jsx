@@ -56,14 +56,9 @@ export function Sidebar({
                 title="Graspvox Home"
               >
                 <GraspvoxLogo className="w-8 h-8 shrink-0" />
-                <div className="min-w-0">
-                  <span className="block font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8]">
-                    Graspvox
-                  </span>
-                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] leading-tight whitespace-nowrap">
-                    Understand deeply. Speak clearly.
-                  </span>
-                </div>
+                <span className="font-bold text-base tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
+                  Graspvox
+                </span>
               </Link>
               <button
                 type="button"
@@ -97,18 +92,13 @@ export function Sidebar({
               </button>
               <Link
                 to="/"
-                className="flex items-center gap-2 min-w-0"
+                className="flex items-center gap-2.5 min-w-0"
                 title="Graspvox Home"
               >
-                <GraspvoxLogo className="w-7 h-7 shrink-0" />
-                <div className="min-w-0">
-                  <span className="block font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
-                    Graspvox
-                  </span>
-                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] leading-tight whitespace-nowrap">
-                    Understand deeply. Speak clearly.
-                  </span>
-                </div>
+                <GraspvoxLogo className="w-8 h-8 shrink-0" />
+                <span className="font-bold text-base tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
+                  Graspvox
+                </span>
               </Link>
             </div>
           )}
