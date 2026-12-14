@@ -1,8 +1,8 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   BookMarked,
-  Home,
   Compass,
+  Layers,
   Timer,
   LayoutDashboard,
   Menu,
@@ -11,9 +11,9 @@ import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
 import UserMenuBar from './UserMenuBar.jsx';
 
 const BOTTOM_NAV = [
-  { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/my-learning', label: 'Learning', icon: BookMarked },
   { to: '/paths', label: 'Paths', icon: Compass, matchPrefix: ['/paths', '/skills'] },
+  { to: '/custom-prep', label: 'AI Prep', icon: Layers },
   { to: '/simulator', label: 'Mock', icon: Timer },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
