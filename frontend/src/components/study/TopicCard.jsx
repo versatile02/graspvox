@@ -37,7 +37,6 @@ export function TopicCard({
   skillId,
   moduleLabel,
   stage = 'all',
-  languageMode = 'en',
   user,
   onRequireAuth,
   onToggleMastered,
@@ -46,6 +45,7 @@ export function TopicCard({
   onTopicEngage,
   onNotify,
 }) {
+  const [localLang, setLocalLang] = useState('en');
   const [openFollowUps, setOpenFollowUps] = useState(false);
   const [showHinglishMeaning, setShowHinglishMeaning] = useState(false);
   const [rehearsing, setRehearsing] = useState(false);
@@ -54,20 +54,38 @@ export function TopicCard({
   const [translateErr, setTranslateErr] = useState('');
 
   useEffect(() => {
+    setLocalLang('en');
+    setShowHinglishMeaning(false);
+    setTranslateErr('');
+  }, [topic.id]);
+
+  useEffect(() => {
     if (!rehearsing) return;
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [rehearsing]);
 
-  const handleTranslateHinglish = async () => {
-    if (topic.conceptHinglish && topic.spokenScriptHinglish) return;
-    if (!user) {
-      onRequireAuth?.('Sign in to translate uncached topics and save Hinglish translations.');
+  const handleSelectLanguage = async (target) => {
+    setTranslateErr('');
+    if (target === 'en') {
+      setLocalLang('en');
       return;
     }
+
+    // Already cached in PostgreSQL -> instant switch at $0 cost
+    if (topic.conceptHinglish) {
+      setLocalLang('hinglish');
+      setShowHinglishMeaning(true);
+      return;
+    }
+
+    if (!user) {
+      onRequireAuth?.('Sign in to translate uncached topics into Hinglish and cache them.');
+      return;
+    }
+
     onTopicEngage?.(topic);
     setTranslating(true);
-    setTranslateErr('');
     try {
       const updatedSkill = await translateTopicHinglish({
         skillSlug: skillId,
@@ -75,8 +93,9 @@ export function TopicCard({
       });
       onSkillUpdated?.(updatedSkill);
       if (updatedSkill.cachedHit && onNotify) {
-        onNotify('Loaded Hinglish translation from PostgreSQL cache ($0 AI cost).');
+        onNotify('Loaded Hinglish translation from PostgreSQL cache.');
       }
+      setLocalLang('hinglish');
       setShowHinglishMeaning(true);
     } catch (err) {
       setTranslateErr(err.message);
@@ -90,11 +109,49 @@ export function TopicCard({
     TAG_STYLES[priorityLabel] ||
     'bg-[#F3F6F4] text-[#526056] border-[#E4E9E5] dark:bg-[#1B241F] dark:text-[#96A59B] dark:border-[#222C26]';
 
-  const isHinglish = languageMode === 'hinglish';
+  const isHinglish = localLang === 'hinglish' && Boolean(topic.conceptHinglish);
   const showUnderstand = stage === 'understand' || stage === 'all';
   const showSpeak = stage === 'speak' || stage === 'all';
   const codeText = topic.codeSnippet || topic.code || '';
   const codeLang = topic.codeLanguage || inferCodeLanguage(skillId, codeText);
+
+  const renderLangToggle = () => (
+    <div
+      className="inline-flex items-center p-0.5 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D]"
+      role="group"
+      aria-label="Topic explanation language"
+    >
+      <button
+        type="button"
+        disabled={translating}
+        onClick={() => handleSelectLanguage('en')}
+        className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+          !isHinglish
+            ? 'bg-white dark:bg-[#131916] text-[#141A16] dark:text-[#E6ECE8] shadow-2xs'
+            : 'text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
+        }`}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        disabled={translating}
+        onClick={() => handleSelectLanguage('hinglish')}
+        className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 ${
+          isHinglish
+            ? 'bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399]'
+            : 'text-[#526056] dark:text-[#96A59B] hover:text-[#15803D] dark:hover:text-[#34D399]'
+        }`}
+      >
+        {translating ? (
+          <Loader2 className="w-3 h-3 animate-spin" />
+        ) : (
+          <Languages className="w-3 h-3" />
+        )}
+        <span>{translating ? 'Translating...' : 'Hinglish'}</span>
+      </button>
+    </div>
+  );
 
   return (
     <article
@@ -191,43 +248,14 @@ export function TopicCard({
               <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
                 <Lightbulb className="w-3.5 h-3.5 text-[#B45309] dark:text-amber-400" />
                 Concept Explanation
-                {isHinglish && topic.conceptHinglish && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/30 text-[#B45309] dark:text-amber-400 text-[10px]">
-                    Hinglish
-                  </span>
-                )}
               </h4>
 
-              {!topic.conceptHinglish && (
-                <button
-                  type="button"
-                  disabled={translating}
-                  onClick={handleTranslateHinglish}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  {translating ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Languages className="w-3.5 h-3.5" />
-                  )}
-                  <span>{translating ? 'Translating...' : 'Translate to Hinglish'}</span>
-                </button>
-              )}
+              {renderLangToggle()}
             </div>
 
             <p className="text-[15px] leading-[1.7] text-[#141A16] dark:text-[#E6ECE8]">
-              {renderFormattedText(
-                isHinglish && topic.conceptHinglish
-                  ? topic.conceptHinglish
-                  : topic.concept
-              )}
+              {renderFormattedText(isHinglish ? topic.conceptHinglish : topic.concept)}
             </p>
-
-            {isHinglish && !topic.conceptHinglish && (
-              <p className="text-xs text-[#B45309] dark:text-amber-400">
-                Hinglish translation not cached yet — click “Translate to Hinglish” to generate & cache it.
-              </p>
-            )}
 
             {translateErr && (
               <p className="text-xs text-[#B45309] dark:text-amber-400">{translateErr}</p>
@@ -304,9 +332,9 @@ export function TopicCard({
               “{renderFormattedText(topic.spokenScript)}”
             </p>
 
-            {(isHinglish || topic.spokenScriptHinglish) && (
-              <div className="pt-2.5 border-t border-[#E4E9E5] dark:border-[#222C26]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="pt-2.5 border-t border-[#E4E9E5] dark:border-[#222C26] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {topic.spokenScriptHinglish ? (
                   <button
                     type="button"
                     onClick={() => setShowHinglishMeaning((v) => !v)}
@@ -319,24 +347,37 @@ export function TopicCard({
                         : 'Samajhne ke liye (Hinglish meaning)'}
                     </span>
                   </button>
-                  {!topic.spokenScriptHinglish && (
-                    <button
-                      type="button"
-                      disabled={translating}
-                      onClick={handleTranslateHinglish}
-                      className="text-xs font-medium text-[#B45309] dark:text-amber-400 hover:underline cursor-pointer"
-                    >
-                      {translating ? 'Translating...' : 'Generate Hinglish Meaning'}
-                    </button>
-                  )}
-                </div>
-                {showHinglishMeaning && topic.spokenScriptHinglish && (
-                  <p className="mt-2 text-xs sm:text-sm leading-[1.65] text-[#526056] dark:text-[#96A59B] bg-white dark:bg-[#131916] rounded-lg p-3 border border-[#E4E9E5] dark:border-[#222C26]">
-                    {renderFormattedText(topic.spokenScriptHinglish)}
-                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={translating}
+                    onClick={() => handleSelectLanguage('hinglish')}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer disabled:opacity-60"
+                  >
+                    {translating ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Languages className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {translating ? 'Translating...' : 'Samajhne ke liye (Hinglish meaning)'}
+                    </span>
+                  </button>
                 )}
+
+                {stage === 'speak' && topic.spokenScriptHinglish && renderLangToggle()}
               </div>
-            )}
+
+              {showHinglishMeaning && topic.spokenScriptHinglish && (
+                <p className="text-xs sm:text-sm leading-[1.65] text-[#526056] dark:text-[#96A59B] bg-white dark:bg-[#131916] rounded-lg p-3 border border-[#E4E9E5] dark:border-[#222C26]">
+                  {renderFormattedText(topic.spokenScriptHinglish)}
+                </p>
+              )}
+
+              {translateErr && stage === 'speak' && (
+                <p className="text-xs text-[#B45309] dark:text-amber-400">{translateErr}</p>
+              )}
+            </div>
           </div>
 
           {topic.crossQuestions?.length > 0 && (

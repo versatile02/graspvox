@@ -5,7 +5,6 @@ import {
   Layers,
   LayoutDashboard,
   Menu,
-  Languages,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -20,7 +19,7 @@ const BOTTOM_NAV = [
 ];
 
 export function MobileTopHeader({ onOpenMenu }) {
-  const { languageMode, toggleLanguageMode, darkMode, setDarkMode } = useGraspvox();
+  const { darkMode, setDarkMode } = useGraspvox();
 
   return (
     <header className="md:hidden sticky top-0 z-30 h-14 px-3 bg-white/95 dark:bg-[#131916]/95 backdrop-blur-xs border-b border-[#E4E9E5] dark:border-[#222C26] flex items-center justify-between gap-2">
@@ -42,29 +41,14 @@ export function MobileTopHeader({ onOpenMenu }) {
         </Link>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={toggleLanguageMode}
-          className={`min-h-[40px] px-2.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 cursor-pointer ${
-            languageMode === 'hinglish'
-              ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
-              : 'bg-[#FAFBF9] dark:bg-[#0B0F0D] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B]'
-          }`}
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span>{languageMode === 'hinglish' ? 'Hinglish' : 'EN'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setDarkMode((d) => !d)}
-          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] cursor-pointer"
-        >
-          {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setDarkMode((d) => !d)}
+        aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] cursor-pointer shrink-0"
+      >
+        {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
     </header>
   );
 }

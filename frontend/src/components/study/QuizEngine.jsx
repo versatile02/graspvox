@@ -278,7 +278,7 @@ export function QuizEngine({
                       {!q.explanationHinglish && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-[#526056] dark:text-[#96A59B]">
                           <Languages className="w-3 h-3" />
-                          Toggle Hinglish in sidebar
+                          EN
                         </span>
                       )}
                     </div>

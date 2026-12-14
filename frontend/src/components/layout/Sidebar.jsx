@@ -7,7 +7,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ChevronsLeft,
-  Languages,
   Sun,
   Moon,
   LogIn,
@@ -32,8 +31,6 @@ export function Sidebar({
 }) {
   const {
     user,
-    languageMode,
-    toggleLanguageMode,
     darkMode,
     setDarkMode,
     requireAuth,
@@ -172,47 +169,31 @@ export function Sidebar({
             rail ? 'p-2 space-y-2' : 'p-3 space-y-2'
           }`}
         >
-          <NavLink
-            to="/contact"
-            onClick={() => mobile && onCloseMobile()}
-            title="About & Contact"
-            className={({ isActive }) =>
-              `flex items-center ${
-                rail ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-              } min-h-[38px] rounded-lg text-xs font-medium transition-colors ${
-                isActive
-                  ? 'bg-white dark:bg-[#1B241F] text-[#15803D] dark:text-[#34D399]'
-                  : 'text-[#526056] dark:text-[#96A59B] hover:bg-white/60 dark:hover:bg-[#1B241F]/60 hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
-              }`
-            }
-          >
-            <Info className="w-3.5 h-3.5 shrink-0" />
-            {!rail && <span className="truncate">About & Contact</span>}
-          </NavLink>
-
           <div className={`flex ${rail ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
-            <button
-              type="button"
-              onClick={toggleLanguageMode}
-              title="Toggle EN / Romanized Hinglish"
-              className={`min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                rail ? 'w-11 px-0' : 'flex-1 px-2.5'
-              } ${
-                languageMode === 'hinglish'
-                  ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
-                  : 'bg-white dark:bg-[#0B0F0D] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
-              }`}
+            <NavLink
+              to="/contact"
+              onClick={() => mobile && onCloseMobile()}
+              title="About & Contact"
+              className={({ isActive }) =>
+                `min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                  rail ? 'w-11 px-0' : 'flex-1 px-2.5'
+                } ${
+                  isActive
+                    ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
+                    : 'bg-white dark:bg-[#0B0F0D] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#141A16] dark:hover:text-[#E6ECE8]'
+                }`
+              }
             >
-              <Languages className="w-3.5 h-3.5 shrink-0" />
-              {!rail && <span>{languageMode === 'hinglish' ? 'Hinglish' : 'EN'}</span>}
-            </button>
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              {!rail && <span className="truncate">About & Contact</span>}
+            </NavLink>
 
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] transition-colors cursor-pointer ${
+              className={`min-h-[40px] flex items-center justify-center rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#141A16] dark:hover:text-[#E6ECE8] transition-colors cursor-pointer ${
                 rail ? 'w-11' : 'w-10 shrink-0'
               }`}
             >
