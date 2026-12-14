@@ -61,9 +61,6 @@ export function DashboardPage() {
   );
   const maxDayActions = Math.max(1, ...last7Days.map((d) => d.totalActions));
 
-  const topicsGoal = progress.dailyTarget?.topicsGoal ?? 3;
-  const quizzesGoal = progress.dailyTarget?.quizzesGoal ?? 1;
-
   const missedQuestions = Array.isArray(progress.missedQuestions)
     ? progress.missedQuestions
     : [];
@@ -173,8 +170,10 @@ export function DashboardPage() {
             <span className="text-xs text-[#526056] dark:text-[#96A59B]">consecutive</span>
           </div>
           <p className="mt-2.5 text-[11px] text-[#526056] dark:text-[#96A59B]">
-            Today: {todayStats.topicsMastered}/{topicsGoal} topics • {todayStats.quizzesCompleted}/
-            {quizzesGoal} quiz
+            Today: {todayStats.topicsMastered}{' '}
+            {todayStats.topicsMastered === 1 ? 'topic' : 'topics'} •{' '}
+            {todayStats.quizzesCompleted}{' '}
+            {todayStats.quizzesCompleted === 1 ? 'quiz' : 'quizzes'}
           </p>
         </div>
 
