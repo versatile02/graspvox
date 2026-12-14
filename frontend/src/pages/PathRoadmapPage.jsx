@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, ChevronRight, CheckCircle2, Plus } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
+import { ConfirmRemoveTrackModal } from '../components/ui/ConfirmRemoveTrackModal.jsx';
 
 export function PathRoadmapPage() {
   const { pathId } = useParams();
   const { db, togglePathEnrollment } = useGraspvox();
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const { careerPaths, skills, progress } = db;
 
   const path = careerPaths.find((p) => p.id === pathId);
@@ -67,7 +70,13 @@ export function PathRoadmapPage() {
 
           <button
             type="button"
-            onClick={() => togglePathEnrollment(path.id)}
+            onClick={() => {
+              if (isActive) {
+                setConfirmRemoveOpen(true);
+              } else {
+                togglePathEnrollment(path.id);
+              }
+            }}
             className={`shrink-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
               isActive
                 ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
@@ -205,6 +214,15 @@ export function PathRoadmapPage() {
           })}
         </div>
       </section>
+
+      <ConfirmRemoveTrackModal
+        path={confirmRemoveOpen ? path : null}
+        onCancel={() => setConfirmRemoveOpen(false)}
+        onConfirm={() => {
+          togglePathEnrollment(path.id);
+          setConfirmRemoveOpen(false);
+        }}
+      />
     </div>
   );
 }

@@ -245,7 +245,7 @@ export function DashboardPage() {
               <p className="text-xs text-[#526056] dark:text-[#96A59B] mt-0.5">
                 {hasWeakAreas
                   ? `${missedQuestions.length} missed quiz question(s) • ${weakSkills.length} skill(s) needing review`
-                  : 'No weak areas flagged yet. Take skill quizzes in Test mode — wrong answers appear here automatically and clear once you answer them correctly.'}
+                  : 'No weak areas flagged yet. Take skill quizzes to identify topics that need extra practice.'}
               </p>
             </div>
           </div>
