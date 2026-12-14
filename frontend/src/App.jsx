@@ -13,6 +13,7 @@ import { CustomPrepPage } from './pages/CustomPrepPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { SimulatorPage } from './pages/SimulatorPage.jsx';
 import { ContactPage } from './pages/ContactPage.jsx';
+import { ProfilePage } from './pages/ProfilePage.jsx';
 
 function RequireAuthRoute() {
   const { user, authChecking, requireAuth } = useGraspvox();
@@ -95,6 +96,7 @@ export function App() {
               <Route path="/custom-prep" element={<CustomPrepPage />} />
               <Route path="/simulator" element={<SimulatorPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

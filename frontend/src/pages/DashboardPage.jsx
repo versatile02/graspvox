@@ -6,9 +6,6 @@ import {
   CheckCircle2,
   Compass,
   Flame,
-  LogIn,
-  LogOut,
-  ShieldCheck,
 } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import {
@@ -17,13 +14,15 @@ import {
 } from '../utils/storage.js';
 import { renderFormattedText } from '../utils/formatText.jsx';
 
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export function DashboardPage() {
-  const {
-    db,
-    user,
-    requireAuth,
-    handleLogout,
-  } = useGraspvox();
+  const { db, user } = useGraspvox();
 
   const { careerPaths, skills, progress } = db;
   const activePath =
@@ -77,69 +76,44 @@ export function DashboardPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
-      {/* User Profile Card */}
-      <section className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-6">
-        {user ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-14 h-14 rounded-full object-cover border border-[#E4E9E5] dark:border-[#222C26] shrink-0"
-                />
-              ) : (
-                <div className="w-14 h-14 rounded-full bg-[#ECFDF5] dark:bg-[#112419] border border-[#BBF7D0] dark:border-[#1E3A2B] flex items-center justify-center text-lg font-bold text-[#15803D] dark:text-[#34D399] shrink-0">
-                  {user.name?.[0]?.toUpperCase() || 'U'}
-                </div>
-              )}
+      {/* Clean Greeting Header */}
+      <header className="flex items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
+            {getGreeting()}, {user?.name || 'there'}
+          </h1>
+          <p className="text-sm text-[#526056] dark:text-[#96A59B]">
+            Your readiness, daily streak, and quiz focus areas for{' '}
+            <span className="font-medium text-[#141A16] dark:text-[#E6ECE8]">
+              {activePath?.name}
+            </span>
+            .
+          </p>
+        </div>
 
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-bold text-[#141A16] dark:text-[#E6ECE8] truncate">
-                    {user.name}
-                  </h1>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399] border border-[#BBF7D0] dark:border-[#1E3A2B]">
-                    <ShieldCheck className="w-3 h-3" />
-                    {user.authProvider === 'GOOGLE' ? 'Google Account' : 'Email Account'}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-[#526056] dark:text-[#96A59B] truncate">
-                  {user.email}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:border-rose-300 hover:text-[#BE123C] dark:hover:text-rose-400 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h1 className="text-xl font-bold text-[#141A16] dark:text-[#E6ECE8]">
-                My Progress Dashboard
-              </h1>
-              <p className="text-xs sm:text-sm text-[#526056] dark:text-[#96A59B]">
-                Sign in to sync your mastery progress, streaks, and quiz readiness across devices.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => requireAuth('')}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-medium transition-colors cursor-pointer shrink-0"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In / Register</span>
-            </button>
-          </div>
+        {user && (
+          <Link
+            to="/profile"
+            title="Open profile"
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] hover:border-[#15803D] transition-colors"
+          >
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="w-6 h-6 rounded-full object-cover"
+              />
+            ) : (
+              <span className="w-6 h-6 rounded-full bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399] text-xs font-semibold flex items-center justify-center">
+                {user.name?.[0]?.toUpperCase() || 'U'}
+              </span>
+            )}
+            <span className="hidden sm:inline text-xs font-medium text-[#526056] dark:text-[#96A59B]">
+              Profile
+            </span>
+          </Link>
         )}
-      </section>
+      </header>
 
       {/* Readiness & Streak Metrics */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

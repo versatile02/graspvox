@@ -205,7 +205,7 @@ export function Sidebar({
 
           {user ? (
             <Link
-              to="/dashboard"
+              to="/profile"
               onClick={() => mobile && onCloseMobile()}
               title={user.name}
               className={`flex items-center ${
