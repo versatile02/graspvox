@@ -75,6 +75,7 @@ public class AiFeatureService {
             content.set("quizzes", existing);
             skill.setContentJson(objectMapper.writeValueAsString(content));
             SkillEntity saved = skillRepository.save(skill);
+            skillService.evictCatalogCache();
             return skillService.toDto(saved, false);
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not save AI quizzes: " + ex.getMessage());
@@ -139,6 +140,7 @@ public class AiFeatureService {
 
             skill.setContentJson(objectMapper.writeValueAsString(content));
             SkillEntity saved = skillRepository.save(skill);
+            skillService.evictCatalogCache();
             return skillService.toDto(saved, false);
         } catch (ApiException ex) {
             throw ex;

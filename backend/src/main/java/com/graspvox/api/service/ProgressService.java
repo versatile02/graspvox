@@ -1,14 +1,11 @@
 package com.graspvox.api.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.graspvox.api.dto.*;
 import com.graspvox.api.entity.QuizAttemptEntity;
-import com.graspvox.api.entity.SkillEntity;
 import com.graspvox.api.entity.UserEntity;
 import com.graspvox.api.entity.UserProgressEntity;
 import com.graspvox.api.repository.QuizAttemptRepository;
-import com.graspvox.api.repository.SkillRepository;
 import com.graspvox.api.repository.UserProgressRepository;
 import com.graspvox.api.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,12 +21,11 @@ import java.util.*;
 public class ProgressService {
 
     private final UserRepository userRepository;
-    private final SkillRepository skillRepository;
     private final UserProgressRepository progressRepository;
     private final QuizAttemptRepository quizAttemptRepository;
     private final AuthService authService;
     private final SeedService seedService;
-    private final ObjectMapper objectMapper;
+    private final SkillService skillService;
 
     @Transactional
     public TopicProgressResponse upsertTopicProgress(UUID userId, TopicProgressRequest req) {
@@ -95,7 +91,7 @@ public class ProgressService {
     @Transactional(readOnly = true)
     public DashboardResponse buildDashboard(UUID userId) {
         UserEntity user = authService.findById(userId);
-        List<SkillEntity> allSkills = skillRepository.findAllByOrderByOrderIndexAscCreatedAtAsc();
+        List<SkillDto> allSkills = skillService.getCachedSkills();
         List<UserProgressEntity> progresses = progressRepository.findByUserId(userId);
         List<QuizAttemptEntity> attempts = quizAttemptRepository.findByUserIdOrderByAttemptedAtDesc(userId);
 
@@ -135,31 +131,25 @@ public class ProgressService {
         List<DashboardResponse.SkillBreakdownDto> breakdown = new ArrayList<>();
         List<DashboardResponse.WeakAreaDto> weakAreas = new ArrayList<>();
 
-        for (SkillEntity skill : allSkills) {
-            JsonNode content;
-            try {
-                content = objectMapper.readTree(skill.getContentJson());
-            } catch (Exception e) {
-                continue;
-            }
-            JsonNode topics = content.path("topics");
-            JsonNode practice = content.path("practice");
-            int totalTopics = topics.isArray() ? topics.size() : 0;
-            int totalPractice = practice.isArray() ? practice.size() : 0;
+        for (SkillDto skill : allSkills) {
+            JsonNode topics = skill.topics();
+            JsonNode practice = skill.practice();
+            int totalTopics = topics != null && topics.isArray() ? topics.size() : 0;
+            int totalPractice = practice != null && practice.isArray() ? practice.size() : 0;
 
             int masteredCount = 0;
-            if (topics.isArray()) {
+            if (topics != null && topics.isArray()) {
                 for (JsonNode t : topics) {
                     String tid = t.path("id").asText("");
-                    boolean isMastered = masteredMap.getOrDefault(skill.getSlug() + "::" + tid, false);
+                    boolean isMastered = masteredMap.getOrDefault(skill.slug() + "::" + tid, false);
                     if (isMastered) {
                         masteredCount++;
                     } else if ("Must-Know".equalsIgnoreCase(t.path("priority").asText(t.path("tag").asText("")))
-                            && (activePathSlugs.isEmpty() || activePathSlugs.contains(skill.getSlug()))
+                            && (activePathSlugs.isEmpty() || activePathSlugs.contains(skill.slug()))
                             && weakAreas.size() < 8) {
                         weakAreas.add(new DashboardResponse.WeakAreaDto(
-                                skill.getSlug(),
-                                skill.getName(),
+                                skill.slug(),
+                                skill.name(),
                                 "Unmastered Must-Know topic",
                                 tid,
                                 t.path("title").asText(tid)
@@ -169,24 +159,24 @@ public class ProgressService {
             }
 
             int solvedCount = 0;
-            if (practice.isArray()) {
+            if (practice != null && practice.isArray()) {
                 for (JsonNode p : practice) {
                     String pid = p.path("id").asText("");
-                    if (practiceSolvedMap.getOrDefault(skill.getSlug() + "::" + pid, false)) {
+                    if (practiceSolvedMap.getOrDefault(skill.slug() + "::" + pid, false)) {
                         solvedCount++;
                     }
                 }
             }
 
-            List<Double> scores = quizScoresBySkill.getOrDefault(skill.getSlug(), List.of());
+            List<Double> scores = quizScoresBySkill.getOrDefault(skill.slug(), List.of());
             Double avgAcc = scores.isEmpty()
                     ? null
                     : Math.round(scores.stream().mapToDouble(Double::doubleValue).average().orElse(0) * 10.0) / 10.0;
 
             if (avgAcc != null && avgAcc < 60.0) {
                 weakAreas.add(0, new DashboardResponse.WeakAreaDto(
-                        skill.getSlug(),
-                        skill.getName(),
+                        skill.slug(),
+                        skill.name(),
                         "Quiz accuracy below 60% (" + avgAcc + "%)",
                         null,
                         null
@@ -197,15 +187,15 @@ public class ProgressService {
             overallTopics += totalTopics;
             overallPracticeSolved += solvedCount;
             overallPracticeTotal += totalPractice;
-            if (activePathSlugs.contains(skill.getSlug())) {
+            if (activePathSlugs.contains(skill.slug())) {
                 pathMastered += masteredCount;
                 pathTopics += totalTopics;
             }
 
             int readiness = totalTopics == 0 ? 0 : (int) Math.round((masteredCount * 100.0) / totalTopics);
             breakdown.add(new DashboardResponse.SkillBreakdownDto(
-                    skill.getSlug(),
-                    skill.getName(),
+                    skill.slug(),
+                    skill.name(),
                     masteredCount,
                     totalTopics,
                     solvedCount,

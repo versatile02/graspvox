@@ -28,17 +28,49 @@ public class SkillService {
     private final AiRateLimitService rateLimitService;
     private final ObjectMapper objectMapper;
 
+    private volatile List<SkillDto> cachedSkills;
+    private volatile Map<String, SkillDto> cachedBySlug;
+
+    public void evictCatalogCache() {
+        cachedSkills = null;
+        cachedBySlug = null;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SkillDto> getCachedSkills() {
+        List<SkillDto> snapshot = cachedSkills;
+        if (snapshot != null) {
+            return snapshot;
+        }
+        synchronized (this) {
+            if (cachedSkills != null) {
+                return cachedSkills;
+            }
+            List<SkillDto> loaded = skillRepository.findAllByOrderByOrderIndexAscCreatedAtAsc()
+                    .stream()
+                    .map(s -> toDto(s, false))
+                    .toList();
+            Map<String, SkillDto> bySlug = new HashMap<>(loaded.size() * 2);
+            for (SkillDto dto : loaded) {
+                bySlug.put(dto.slug(), dto);
+            }
+            cachedBySlug = Collections.unmodifiableMap(bySlug);
+            cachedSkills = loaded;
+            return loaded;
+        }
+    }
+
     @Transactional(readOnly = true)
     public SkillsCatalogResponse getCatalog() {
-        List<SkillDto> skills = skillRepository.findAllByOrderByOrderIndexAscCreatedAtAsc()
-                .stream()
-                .map(s -> toDto(s, false))
-                .toList();
-        return new SkillsCatalogResponse(seedService.getCareerPaths(), skills);
+        return new SkillsCatalogResponse(seedService.getCareerPaths(), getCachedSkills());
     }
 
     @Transactional(readOnly = true)
     public SkillDto getSkillBySlug(String slug) {
+        Map<String, SkillDto> map = cachedBySlug;
+        if (map != null && map.containsKey(slug)) {
+            return map.get(slug);
+        }
         SkillEntity entity = findEntityBySlug(slug);
         return toDto(entity, false);
     }
@@ -127,6 +159,7 @@ public class SkillService {
                     .build();
 
             SkillEntity saved = skillRepository.save(entity);
+            evictCatalogCache();
             return toDto(saved, false);
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed saving generated skill: " + ex.getMessage());
