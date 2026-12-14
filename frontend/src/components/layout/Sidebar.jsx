@@ -3,6 +3,7 @@ import {
   Home,
   Compass,
   Layers,
+  Timer,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/paths', label: 'Career Paths', icon: Compass, matchPrefix: ['/paths', '/skills'] },
   { to: '/custom-prep', label: 'Custom AI Prep', icon: Layers },
+  { to: '/simulator', label: '30-Min Simulator', icon: Timer },
   { to: '/dashboard', label: 'My Dashboard', icon: LayoutDashboard },
 ];
 

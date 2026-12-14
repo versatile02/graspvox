@@ -3,6 +3,7 @@ import {
   Home,
   Compass,
   Layers,
+  Timer,
   LayoutDashboard,
   Menu,
   Sun,
@@ -15,6 +16,7 @@ const BOTTOM_NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/paths', label: 'Paths', icon: Compass, matchPrefix: ['/paths', '/skills'] },
   { to: '/custom-prep', label: 'AI Prep', icon: Layers },
+  { to: '/simulator', label: 'Mock', icon: Timer },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
@@ -67,7 +69,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#131916]/95 backdrop-blur-xs border-t border-[#E4E9E5] dark:border-[#222C26] grid grid-cols-4 px-1 py-1"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#131916]/95 backdrop-blur-xs border-t border-[#E4E9E5] dark:border-[#222C26] grid grid-cols-5 px-1 py-1"
     >
       {BOTTOM_NAV.map((item) => {
         const Icon = item.icon;

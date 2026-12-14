@@ -18,6 +18,7 @@ export function QuizEngine({
   languageMode,
   user,
   onRequireAuth,
+  onRecordQuizAnswer,
   onRecordQuizResult,
   onSkillUpdated,
   onNotify,
@@ -48,10 +49,11 @@ export function QuizEngine({
     );
   }, [shuffledQuizzes, answers]);
 
-  const handleSelectOption = (quizId, opt) => {
-    if (answers[quizId] !== undefined) return;
-    const nextAnswers = { ...answers, [quizId]: opt };
+  const handleSelectOption = (quizItem, opt) => {
+    if (answers[quizItem.id] !== undefined) return;
+    const nextAnswers = { ...answers, [quizItem.id]: opt };
     setAnswers(nextAnswers);
+    onRecordQuizAnswer?.(skill.id, skill.name, quizItem, opt === quizItem.correctAnswer);
 
     if (Object.keys(nextAnswers).length === totalCount && totalCount > 0) {
       const finalScore = shuffledQuizzes.reduce(
@@ -255,7 +257,7 @@ export function QuizEngine({
                         key={optIdx}
                         type="button"
                         disabled={isAnswered}
-                        onClick={() => handleSelectOption(q.id, opt)}
+                        onClick={() => handleSelectOption(q, opt)}
                         className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border text-sm flex items-center gap-3 transition-colors ${
                           isAnswered ? 'cursor-default' : 'cursor-pointer'
                         } ${btnStyle}`}

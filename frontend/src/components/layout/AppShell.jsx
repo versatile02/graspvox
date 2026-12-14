@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { PanelLeftOpen, ShieldAlert } from 'lucide-react';
+import { PanelLeftOpen } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { MobileBottomNav, MobileTopHeader } from './MobileNav.jsx';
 import { AuthModal } from '../ui/AuthModal.jsx';
@@ -72,26 +72,6 @@ export function AppShell() {
               <PanelLeftOpen className="w-3.5 h-3.5" />
               <span>Show Navigation</span>
             </button>
-          </div>
-        )}
-
-        {!user && (
-          <div className="bg-[#F3F6F4] dark:bg-[#131916] border-b border-[#E2E8E4] dark:border-[#222C26] px-4 sm:px-8 py-2">
-            <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-[#526056] dark:text-[#96A59B]">
-              <span className="flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399] shrink-0" />
-                <span>
-                  Guest Preview Mode — Sign in to save progress, streaks & custom AI prep.
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => requireAuth('')}
-                className="font-semibold text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
-              >
-                Sign In / Register →
-              </button>
-            </div>
           </div>
         )}
 

@@ -34,6 +34,7 @@ const GraspvoxContext = createContext(null);
 export function GraspvoxProvider({ children }) {
   const [db, setDb] = useState(() => loadDatabase());
   const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(getAuthToken()));
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [authModal, setAuthModal] = useState({ open: false, reason: '' });
   const [teacherContext, setTeacherContext] = useState(null);
@@ -90,7 +91,11 @@ export function GraspvoxProvider({ children }) {
           }
         } catch {
           clearAuthToken();
+        } finally {
+          if (active) setAuthChecking(false);
         }
+      } else if (active) {
+        setAuthChecking(false);
       }
     };
 
@@ -335,6 +340,39 @@ export function GraspvoxProvider({ children }) {
     [db, requireAuth, user]
   );
 
+  const recordQuizAnswer = useCallback((skillId, skillName, quizItem, isCorrect) => {
+    if (!quizItem?.id) return;
+    setDb((prev) => {
+      const existing = Array.isArray(prev.progress.missedQuestions)
+        ? prev.progress.missedQuestions
+        : [];
+      const filtered = existing.filter(
+        (m) => !(m.skillId === skillId && m.quizId === quizItem.id)
+      );
+      const nextMissed = isCorrect
+        ? filtered
+        : [
+            {
+              skillId,
+              skillName,
+              quizId: quizItem.id,
+              question: quizItem.question,
+              explanation: quizItem.explanation || '',
+              missedAt: new Date().toISOString(),
+            },
+            ...filtered,
+          ].slice(0, 40);
+
+      return {
+        ...prev,
+        progress: {
+          ...prev.progress,
+          missedQuestions: nextMissed,
+        },
+      };
+    });
+  }, []);
+
   const recordQuizResult = useCallback(
     async (skillId, score, total) => {
       const pct = total ? Math.round((score / total) * 100) : 0;
@@ -400,6 +438,7 @@ export function GraspvoxProvider({ children }) {
     () => ({
       db,
       user,
+      authChecking,
       loadingCatalog,
       darkMode,
       setDarkMode,
@@ -416,6 +455,7 @@ export function GraspvoxProvider({ children }) {
       handleCustomSkillCreated,
       toggleMastered,
       togglePracticeSolved,
+      recordQuizAnswer,
       recordQuizResult,
       importDatabase,
       resetDatabase,
@@ -429,6 +469,7 @@ export function GraspvoxProvider({ children }) {
     [
       db,
       user,
+      authChecking,
       loadingCatalog,
       darkMode,
       toggleLanguageMode,
@@ -443,6 +484,7 @@ export function GraspvoxProvider({ children }) {
       handleCustomSkillCreated,
       toggleMastered,
       togglePracticeSolved,
+      recordQuizAnswer,
       recordQuizResult,
       importDatabase,
       resetDatabase,

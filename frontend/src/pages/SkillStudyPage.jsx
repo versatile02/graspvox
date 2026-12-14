@@ -51,6 +51,7 @@ export function SkillStudyPage() {
     requireAuth,
     toggleMastered,
     togglePracticeSolved,
+    recordQuizAnswer,
     recordQuizResult,
     handleSkillUpdated,
     setTeacherContext,
@@ -66,7 +67,12 @@ export function SkillStudyPage() {
     db.careerPaths.find((p) => (p.skillIds || []).includes(skill?.id)) ||
     null;
 
-  const [activeTab, setActiveTab] = useState('understand');
+  const tabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(() =>
+    tabParam === 'speak' || tabParam === 'practice' || tabParam === 'test'
+      ? tabParam
+      : 'understand'
+  );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [topicQuery, setTopicQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('All');
@@ -79,7 +85,10 @@ export function SkillStudyPage() {
 
   // Reset filters when navigating between skills
   useEffect(() => {
-    setActiveTab('understand');
+    const t = searchParams.get('tab');
+    setActiveTab(
+      t === 'speak' || t === 'practice' || t === 'test' ? t : 'understand'
+    );
     setTopicQuery('');
     setPriorityFilter('All');
     setDifficultyFilter('All');
@@ -592,6 +601,7 @@ export function SkillStudyPage() {
           languageMode={languageMode}
           user={user}
           onRequireAuth={requireAuth}
+          onRecordQuizAnswer={recordQuizAnswer}
           onRecordQuizResult={recordQuizResult}
           onSkillUpdated={handleSkillUpdated}
           onNotify={setToastMsg}
