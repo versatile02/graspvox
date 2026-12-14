@@ -114,8 +114,10 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
     }
   };
 
-  const subtitle =
-    reason || 'Sign in to track your progress and access personalized interview prep.';
+  const isGenericPrompt = !reason || /^sign in/i.test(reason.trim());
+  const subtitle = isGenericPrompt
+    ? 'Ace your technical interviews with structured paths, spoken scripts, and hands-on practice.'
+    : reason;
 
   return (
     <div
@@ -181,8 +183,8 @@ export function AuthModal({ open, reason, onClose, onAuthenticated }) {
 
             <div className="relative flex items-center">
               <div className="flex-grow border-t border-[#E4E9E5] dark:border-[#222C26]" />
-              <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
-                or continue with email
+              <span className="mx-3 text-xs font-medium text-[#526056] dark:text-[#96A59B]">
+                or
               </span>
               <div className="flex-grow border-t border-[#E4E9E5] dark:border-[#222C26]" />
             </div>
