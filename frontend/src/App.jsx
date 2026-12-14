@@ -6,6 +6,7 @@ import { AppShell } from './components/layout/AppShell.jsx';
 import { ModuleSkeleton } from './components/ui/ModuleSkeleton.jsx';
 import { GraspvoxLogo } from './components/ui/GraspvoxLogo.jsx';
 import { HomePage } from './pages/HomePage.jsx';
+import { MyLearningPage } from './pages/MyLearningPage.jsx';
 import { PathsPage } from './pages/PathsPage.jsx';
 import { PathRoadmapPage } from './pages/PathRoadmapPage.jsx';
 import { SkillStudyPage } from './pages/SkillStudyPage.jsx';
@@ -90,6 +91,7 @@ export function App() {
             <Route path="/contact" element={<ContactPage />} />
 
             <Route element={<RequireAuthRoute />}>
+              <Route path="/my-learning" element={<MyLearningPage />} />
               <Route path="/paths" element={<PathsPage />} />
               <Route path="/paths/:pathId" element={<PathRoadmapPage />} />
               <Route path="/skills/:skillSlug" element={<SkillStudyPage />} />

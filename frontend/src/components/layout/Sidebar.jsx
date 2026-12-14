@@ -1,5 +1,6 @@
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import {
+  BookMarked,
   Home,
   Compass,
   Layers,
@@ -12,6 +13,7 @@ import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/my-learning', label: 'My Learning', icon: BookMarked },
   { to: '/paths', label: 'Career Paths', icon: Compass, matchPrefix: ['/paths', '/skills'] },
   { to: '/custom-prep', label: 'Custom AI Prep', icon: Layers },
   { to: '/simulator', label: '30-Min Simulator', icon: Timer },
