@@ -239,6 +239,52 @@ export function SkillStudyPage() {
 
   return (
     <div className={`${isReadingTopic && contentsOpen ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-6`}>
+      {/* Minimal Navigation Breadcrumb (shown on overview/topic list only, hidden in focused topic reader) */}
+      {!isReadingTopic && (
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-1.5 text-xs text-[#526056] dark:text-[#96A59B]"
+        >
+          {skill.isCustom ? (
+            <>
+              <Link
+                to="/my-learning"
+                className="hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
+              >
+                My Learning
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              <Link
+                to="/custom-prep"
+                className="font-medium text-[#141A16] dark:text-[#E6ECE8] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
+              >
+                Custom AI Prep
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/paths"
+                className="hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
+              >
+                Career Paths
+              </Link>
+              {resolvedPath && (
+                <>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  <Link
+                    to={`/paths/${resolvedPath.id}`}
+                    className="font-medium text-[#141A16] dark:text-[#E6ECE8] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors"
+                  >
+                    {resolvedPath.name}
+                  </Link>
+                </>
+              )}
+            </>
+          )}
+        </nav>
+      )}
+
       {/* Skill Title + Clean 4-Stage Tabs */}
       <header className="space-y-4">
         <div className="flex items-center gap-2.5 min-w-0">

@@ -127,9 +127,12 @@ export function PathRoadmapPage() {
             const solved = practice.filter((p) => p.solved).length;
             const pct = topics.length ? Math.round((done / topics.length) * 100) : 0;
             const qStat = progress.quizHistory?.[skill.id];
-            const avgQuiz = qStat?.attempts
-              ? Math.round((qStat.totalScore / qStat.totalQuestions) * 100)
-              : null;
+            const avgQuiz =
+              qStat && Number.isFinite(qStat.lastScorePct)
+                ? Math.round(qStat.lastScorePct)
+                : qStat?.totalQuestions > 0
+                  ? Math.round((qStat.totalScore / qStat.totalQuestions) * 100)
+                  : null;
 
             const actionLabel = done === 0 ? 'Start' : pct === 100 ? 'Review' : 'Continue';
 
