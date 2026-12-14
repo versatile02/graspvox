@@ -87,7 +87,7 @@ export function TopicPicker({ topics, currentIndex, onSelect }) {
           <div
             role="listbox"
             aria-label="Select topic"
-            className="fixed inset-x-3 bottom-20 max-h-[70vh] sm:inset-auto sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[460px] sm:max-w-[calc(100vw-2rem)] sm:max-h-none rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] shadow-xl z-50 flex flex-col overflow-hidden"
+            className="fixed inset-x-3 bottom-20 max-h-[70vh] sm:absolute sm:right-auto sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-[460px] sm:max-w-[calc(100vw-2rem)] sm:max-h-none rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] shadow-xl z-50 flex flex-col overflow-hidden"
           >
             <div className="px-4 py-3 border-b border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B] shrink-0">
               <span>Topics ({topics.length})</span>
