@@ -100,19 +100,9 @@ export function MyLearningPage() {
 
       {/* Active Career Tracks */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base sm:text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8]">
-            Active Career Tracks ({activePaths.length})
-          </h2>
-          {activePaths.length > 0 && (
-            <Link
-              to="/paths"
-              className="text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
-            >
-              Add another track →
-            </Link>
-          )}
-        </div>
+        <h2 className="text-base sm:text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8]">
+          Active Career Tracks ({activePaths.length})
+        </h2>
 
         {activePaths.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-8 text-center space-y-4">
@@ -237,17 +227,9 @@ export function MyLearningPage() {
 
       {/* Custom Skill Modules */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base sm:text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8]">
-            Custom Skill Modules ({customSkills.length})
-          </h2>
-          <Link
-            to="/custom-prep"
-            className="text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
-          >
-            + Generate new skill
-          </Link>
-        </div>
+        <h2 className="text-base sm:text-lg font-semibold text-[#141A16] dark:text-[#E6ECE8]">
+          Custom Skill Modules ({customSkills.length})
+        </h2>
 
         {customSkills.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-7 text-center space-y-3">
