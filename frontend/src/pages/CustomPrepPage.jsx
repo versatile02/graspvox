@@ -5,6 +5,7 @@ import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import { generateCustomSkill } from '../services/api.js';
 import { normalizeServerSkill } from '../data/seedDatabase.js';
 import { ModuleSkeleton } from '../components/ui/ModuleSkeleton.jsx';
+import { ConfirmRemoveTrackModal } from '../components/ui/ConfirmRemoveTrackModal.jsx';
 
 const SUGGESTED_SKILLS = [
   'Docker',
@@ -24,6 +25,7 @@ export function CustomPrepPage() {
     user,
     requireAuth,
     handleCustomSkillCreated,
+    removeCustomSkillFromLearning,
     setToastMsg,
   } = useGraspvox();
 
@@ -31,8 +33,14 @@ export function CustomPrepPage() {
   const [skillName, setSkillName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [confirmRemoveSkill, setConfirmRemoveSkill] = useState(null);
 
-  const customSkills = db.skills.filter((s) => s.isCustom);
+  const hiddenCustomIds = Array.isArray(db.progress?.hiddenCustomSkillIds)
+    ? db.progress.hiddenCustomSkillIds
+    : [];
+  const customSkills = db.skills.filter(
+    (s) => s.isCustom && !hiddenCustomIds.includes(s.id)
+  );
 
   const handleGenerate = async (targetName) => {
     const clean = (targetName ?? skillName).trim();
@@ -109,7 +117,7 @@ export function CustomPrepPage() {
             value={skillName}
             onChange={(e) => setSkillName(e.target.value)}
             disabled={loading}
-            placeholder="e.g. Docker, Kubernetes, GraphQL, Redis..."
+            placeholder="Enter a single skill (e.g. Docker, Redis, or GraphQL)"
             className="flex-1 min-h-[48px] px-4 py-2.5 rounded-lg text-sm bg-[#FAFBF9] dark:bg-[#0B0F0D] border border-[#E4E9E5] dark:border-[#222C26] text-[#141A16] dark:text-[#E6ECE8] placeholder:text-[#526056]/60 focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D]"
           />
           <button
@@ -176,45 +184,75 @@ export function CustomPrepPage() {
               const pct = topics.length ? Math.round((done / topics.length) * 100) : 0;
 
               return (
-                <Link
+                <div
                   key={skill.id}
-                  to={`/skills/${skill.id}`}
-                  className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 hover:border-[#15803D] transition-colors flex flex-col justify-between gap-4 group"
+                  className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 hover:border-[#15803D] transition-colors flex flex-col justify-between gap-4"
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-base text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors">
-                        {skill.name}
-                      </h3>
-                      <ArrowRight className="w-4 h-4 text-[#526056] group-hover:text-[#15803D] group-hover:translate-x-0.5 transition-all shrink-0" />
-                    </div>
+                  <Link to={`/skills/${skill.id}`} className="space-y-1.5 group block">
+                    <h3 className="font-semibold text-base text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors">
+                      {skill.name}
+                    </h3>
                     <p className="text-xs text-[#526056] dark:text-[#96A59B] line-clamp-2 leading-[1.6]">
                       {skill.description}
                     </p>
-                  </div>
+                  </Link>
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-[#526056] dark:text-[#96A59B]">
-                      <span>
-                        {done}/{topics.length} mastered
-                      </span>
-                      <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
-                        {pct}%
-                      </span>
+                  <div className="space-y-3 pt-2 border-t border-[#E4E9E5] dark:border-[#222C26]">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs text-[#526056] dark:text-[#96A59B]">
+                        <span>
+                          {done}/{topics.length} mastered
+                        </span>
+                        <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399]"
-                        style={{ width: `${pct}%` }}
-                      />
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveSkill(skill)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#BE123C] dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      >
+                        Remove
+                      </button>
+
+                      <Link
+                        to={`/skills/${skill.id}`}
+                        className="min-h-[38px] inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] dark:text-[#34D399] hover:underline"
+                      >
+                        <span>Study Module</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
                     </div>
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
         )}
       </section>
+
+      <ConfirmRemoveTrackModal
+        path={confirmRemoveSkill}
+        title={confirmRemoveSkill ? `Remove ${confirmRemoveSkill.name}?` : ''}
+        description="This hides the module from your workspace while keeping your saved progress and the shared cache intact. You can re-enter its name above anytime to bring it back."
+        confirmLabel="Remove Module"
+        onCancel={() => setConfirmRemoveSkill(null)}
+        onConfirm={() => {
+          const name = confirmRemoveSkill.name;
+          removeCustomSkillFromLearning(confirmRemoveSkill.id);
+          setConfirmRemoveSkill(null);
+          setToastMsg(`Removed "${name}" from your workspace.`);
+        }}
+      />
     </div>
   );
 }
