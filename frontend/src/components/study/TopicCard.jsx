@@ -333,40 +333,36 @@ export function TopicCard({
             </p>
 
             <div className="pt-2.5 border-t border-[#E4E9E5] dark:border-[#222C26] space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {topic.spokenScriptHinglish ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowHinglishMeaning((v) => !v)}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
-                  >
+              {topic.spokenScriptHinglish ? (
+                <button
+                  type="button"
+                  onClick={() => setShowHinglishMeaning((v) => !v)}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer"
+                >
+                  <Languages className="w-3.5 h-3.5" />
+                  <span>
+                    {showHinglishMeaning
+                      ? 'Hide Hinglish meaning'
+                      : 'Samajhne ke liye (Hinglish meaning)'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={translating}
+                  onClick={() => handleSelectLanguage('hinglish')}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer disabled:opacity-60"
+                >
+                  {translating ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
                     <Languages className="w-3.5 h-3.5" />
-                    <span>
-                      {showHinglishMeaning
-                        ? 'Hide Hinglish meaning'
-                        : 'Samajhne ke liye (Hinglish meaning)'}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={translating}
-                    onClick={() => handleSelectLanguage('hinglish')}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline cursor-pointer disabled:opacity-60"
-                  >
-                    {translating ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Languages className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {translating ? 'Translating...' : 'Samajhne ke liye (Hinglish meaning)'}
-                    </span>
-                  </button>
-                )}
-
-                {stage === 'speak' && topic.spokenScriptHinglish && renderLangToggle()}
-              </div>
+                  )}
+                  <span>
+                    {translating ? 'Translating...' : 'Samajhne ke liye (Hinglish meaning)'}
+                  </span>
+                </button>
+              )}
 
               {showHinglishMeaning && topic.spokenScriptHinglish && (
                 <p className="text-xs sm:text-sm leading-[1.65] text-[#526056] dark:text-[#96A59B] bg-white dark:bg-[#131916] rounded-lg p-3 border border-[#E4E9E5] dark:border-[#222C26]">
@@ -410,7 +406,9 @@ export function TopicCard({
                           Answer:{' '}
                         </span>
                         {renderFormattedText(
-                          isHinglish && item.aHinglish ? item.aHinglish : item.a
+                          (isHinglish || showHinglishMeaning) && item.aHinglish
+                            ? item.aHinglish
+                            : item.a
                         )}
                       </p>
                     </div>
