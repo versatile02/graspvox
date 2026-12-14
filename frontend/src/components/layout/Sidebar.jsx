@@ -72,7 +72,7 @@ export function Sidebar({
                     Graspvox
                   </span>
                   <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] truncate">
-                    Understand deeply. Speak clearly.
+                    Grasp the concept. Speak with clarity.
                   </span>
                 </div>
               </Link>
@@ -112,9 +112,14 @@ export function Sidebar({
                 title="Graspvox Home"
               >
                 <GraspvoxLogo className="w-7 h-7 shrink-0" />
-                <span className="font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
-                  Graspvox
-                </span>
+                <div className="min-w-0">
+                  <span className="block font-bold text-sm tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
+                    Graspvox
+                  </span>
+                  <span className="block text-[10px] text-[#526056] dark:text-[#96A59B] truncate">
+                    Grasp the concept. Speak with clarity.
+                  </span>
+                </div>
               </Link>
             </div>
           )}
