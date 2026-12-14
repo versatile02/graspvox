@@ -133,6 +133,13 @@ export async function syncQuizAttempt({ skillSlug, score, totalQuestions }) {
   });
 }
 
+export async function syncHiddenCustomSkills(hiddenSkillSlugs) {
+  return apiFetch('/api/progress/hidden-custom-skills', {
+    method: 'PUT',
+    body: JSON.stringify({ hiddenSkillSlugs }),
+  });
+}
+
 export async function generateCustomSkill({ skillName, targetPath }) {
   return apiFetch('/api/skills/generate', {
     method: 'POST',

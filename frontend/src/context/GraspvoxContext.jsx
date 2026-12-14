@@ -15,6 +15,7 @@ import {
   getAuthToken,
   saveAuthToken,
   setUnauthorizedHandler,
+  syncHiddenCustomSkills,
   syncQuizAttempt,
   syncTopicProgress,
   updateSelectedPath,
@@ -272,41 +273,61 @@ export function GraspvoxProvider({ children }) {
     });
   }, []);
 
-  const handleCustomSkillCreated = useCallback((newSkill) => {
-    setDb((prev) => {
-      const exists = prev.skills.some((s) => s.id === newSkill.id);
-      const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
-        ? prev.progress.hiddenCustomSkillIds
-        : [];
-      return {
-        ...prev,
-        skills: exists
-          ? prev.skills.map((s) => (s.id === newSkill.id ? newSkill : s))
-          : [...prev.skills, newSkill],
-        progress: {
-          ...prev.progress,
-          activeMode: 'custom',
-          hiddenCustomSkillIds: prevHidden.filter((id) => id !== newSkill.id),
-        },
-      };
-    });
-  }, []);
+  const handleCustomSkillCreated = useCallback(
+    (newSkill) => {
+      let nextHiddenToSync = null;
+      setDb((prev) => {
+        const exists = prev.skills.some((s) => s.id === newSkill.id);
+        const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
+          ? prev.progress.hiddenCustomSkillIds
+          : [];
+        const nextHidden = prevHidden.filter((id) => id !== newSkill.id);
+        if (nextHidden.length !== prevHidden.length) {
+          nextHiddenToSync = nextHidden;
+        }
+        return {
+          ...prev,
+          skills: exists
+            ? prev.skills.map((s) => (s.id === newSkill.id ? newSkill : s))
+            : [...prev.skills, newSkill],
+          progress: {
+            ...prev.progress,
+            activeMode: 'custom',
+            hiddenCustomSkillIds: nextHidden,
+          },
+        };
+      });
+      if (user && nextHiddenToSync) {
+        syncHiddenCustomSkills(nextHiddenToSync).catch(() => {});
+      }
+    },
+    [user]
+  );
 
-  const removeCustomSkillFromLearning = useCallback((skillId) => {
-    setDb((prev) => {
-      const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
-        ? prev.progress.hiddenCustomSkillIds
-        : [];
-      if (prevHidden.includes(skillId)) return prev;
-      return {
-        ...prev,
-        progress: {
-          ...prev.progress,
-          hiddenCustomSkillIds: [...prevHidden, skillId],
-        },
-      };
-    });
-  }, []);
+  const removeCustomSkillFromLearning = useCallback(
+    (skillId) => {
+      let nextHiddenToSync = null;
+      setDb((prev) => {
+        const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
+          ? prev.progress.hiddenCustomSkillIds
+          : [];
+        if (prevHidden.includes(skillId)) return prev;
+        const nextHidden = [...prevHidden, skillId];
+        nextHiddenToSync = nextHidden;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            hiddenCustomSkillIds: nextHidden,
+          },
+        };
+      });
+      if (user && nextHiddenToSync) {
+        syncHiddenCustomSkills(nextHiddenToSync).catch(() => {});
+      }
+    },
+    [user]
+  );
 
   const toggleMastered = useCallback(
     async (skillId, topicId, forceValue) => {

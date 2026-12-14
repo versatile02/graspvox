@@ -88,6 +88,22 @@ public class ProgressService {
         );
     }
 
+    @Transactional
+    public List<String> updateHiddenCustomSkills(UUID userId, List<String> hiddenSkillSlugs) {
+        UserEntity user = authService.findById(userId);
+        List<String> clean = hiddenSkillSlugs == null
+                ? List.of()
+                : hiddenSkillSlugs.stream()
+                        .filter(Objects::nonNull)
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .distinct()
+                        .toList();
+        user.setHiddenCustomSkills(String.join(",", clean));
+        userRepository.save(user);
+        return clean;
+    }
+
     @Transactional(readOnly = true)
     public DashboardResponse buildDashboard(UUID userId) {
         UserEntity user = authService.findById(userId);
@@ -221,6 +237,43 @@ public class ProgressService {
                 ))
                 .toList();
 
+        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
+        Map<LocalDate, int[]> dailyCounts = new LinkedHashMap<>();
+        for (int i = 6; i >= 0; i--) {
+            dailyCounts.put(todayUtc.minusDays(i), new int[]{0, 0, 0});
+        }
+
+        for (UserProgressEntity p : progresses) {
+            if (p.getUpdatedAt() == null) continue;
+            LocalDate d = p.getUpdatedAt().atOffset(ZoneOffset.UTC).toLocalDate();
+            int[] counts = dailyCounts.get(d);
+            if (counts != null) {
+                if (p.isMastered()) counts[0]++;
+                if (p.isPracticeSolved()) counts[1]++;
+            }
+        }
+
+        for (QuizAttemptEntity a : attempts) {
+            if (a.getAttemptedAt() == null) continue;
+            LocalDate d = a.getAttemptedAt().atOffset(ZoneOffset.UTC).toLocalDate();
+            int[] counts = dailyCounts.get(d);
+            if (counts != null) {
+                counts[2]++;
+            }
+        }
+
+        List<DashboardResponse.DailyActivityDto> last7DaysActivity = dailyCounts.entrySet().stream()
+                .map(e -> new DashboardResponse.DailyActivityDto(
+                        e.getKey().toString(),
+                        e.getValue()[0],
+                        e.getValue()[1],
+                        e.getValue()[2]
+                ))
+                .toList();
+
+        int[] todayCounts = dailyCounts.getOrDefault(todayUtc, new int[]{0, 0, 0});
+        List<String> hiddenCustomSkills = parseHiddenSkills(user.getHiddenCustomSkills());
+
         return new DashboardResponse(
                 user.getSelectedPath(),
                 overallReadiness,
@@ -230,12 +283,28 @@ public class ProgressService {
                 overallPracticeSolved,
                 overallPracticeTotal,
                 user.getCurrentStreak(),
+                todayCounts[0],
+                todayCounts[1],
+                todayCounts[2],
+                hiddenCustomSkills,
+                last7DaysActivity,
                 breakdown,
                 weakAreas,
                 masteredMap,
                 practiceSolvedMap,
                 recentAttempts
         );
+    }
+
+    private List<String> parseHiddenSkills(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
     }
 
     private void touchStreak(UserEntity user) {

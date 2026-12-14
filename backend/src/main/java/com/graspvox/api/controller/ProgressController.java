@@ -9,6 +9,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/progress")
 @RequiredArgsConstructor
@@ -35,5 +37,15 @@ public class ProgressController {
             @Valid @RequestBody QuizAttemptRequest req
     ) {
         return ResponseEntity.ok(progressService.recordQuizAttempt(principal.getUserId(), req));
+    }
+
+    @PutMapping("/hidden-custom-skills")
+    public ResponseEntity<List<String>> updateHiddenCustomSkills(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody HiddenCustomSkillsRequest req
+    ) {
+        return ResponseEntity.ok(
+                progressService.updateHiddenCustomSkills(principal.getUserId(), req.hiddenSkillSlugs())
+        );
     }
 }

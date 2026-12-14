@@ -144,6 +144,40 @@ export function applyServerDashboard(prevDb, dashboard) {
     };
   }
 
+  const nextActivityLog = { ...(prevDb.progress.activityLog || {}) };
+  if (Array.isArray(dashboard.last7DaysActivity)) {
+    for (const day of dashboard.last7DaysActivity) {
+      if (!day?.date) continue;
+      nextActivityLog[day.date] = {
+        topicsMastered: day.topicsMastered ?? 0,
+        practiceSolved: day.practiceSolved ?? 0,
+        quizzesCompleted: day.quizzesCompleted ?? 0,
+      };
+    }
+  }
+  if (
+    dashboard.todayTopicsMastered !== undefined ||
+    dashboard.todayPracticeSolved !== undefined ||
+    dashboard.todayQuizzesCompleted !== undefined
+  ) {
+    const todayKey = getTodayKey();
+    const prevToday = nextActivityLog[todayKey] || {};
+    nextActivityLog[todayKey] = {
+      topicsMastered: Math.max(
+        prevToday.topicsMastered ?? 0,
+        dashboard.todayTopicsMastered ?? 0
+      ),
+      practiceSolved: Math.max(
+        prevToday.practiceSolved ?? 0,
+        dashboard.todayPracticeSolved ?? 0
+      ),
+      quizzesCompleted: Math.max(
+        prevToday.quizzesCompleted ?? 0,
+        dashboard.todayQuizzesCompleted ?? 0
+      ),
+    };
+  }
+
   return {
     ...prevDb,
     skills,
@@ -154,6 +188,12 @@ export function applyServerDashboard(prevDb, dashboard) {
       activePathIds: Array.isArray(prevDb.progress.activePathIds)
         ? prevDb.progress.activePathIds
         : [],
+      hiddenCustomSkillIds: Array.isArray(dashboard.hiddenCustomSkills)
+        ? dashboard.hiddenCustomSkills
+        : Array.isArray(prevDb.progress.hiddenCustomSkillIds)
+          ? prevDb.progress.hiddenCustomSkillIds
+          : [],
+      activityLog: nextActivityLog,
       streak: {
         ...prevDb.progress.streak,
         count: dashboard.currentStreak ?? prevDb.progress.streak?.count ?? 0,

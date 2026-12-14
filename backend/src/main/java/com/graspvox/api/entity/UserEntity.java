@@ -40,6 +40,9 @@ public class UserEntity {
     @Builder.Default
     private String selectedPath = "java-full-stack";
 
+    @Column(name = "hidden_custom_skills", columnDefinition = "TEXT")
+    private String hiddenCustomSkills;
+
     @Column(name = "current_streak", nullable = false)
     @Builder.Default
     private int currentStreak = 0;

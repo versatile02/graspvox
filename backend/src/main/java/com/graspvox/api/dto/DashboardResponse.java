@@ -12,12 +12,24 @@ public record DashboardResponse(
         int practiceSolvedCount,
         int totalPracticeCount,
         int currentStreak,
+        int todayTopicsMastered,
+        int todayPracticeSolved,
+        int todayQuizzesCompleted,
+        List<String> hiddenCustomSkills,
+        List<DailyActivityDto> last7DaysActivity,
         List<SkillBreakdownDto> skillBreakdown,
         List<WeakAreaDto> weakAreas,
         Map<String, Boolean> masteredMap,
         Map<String, Boolean> practiceSolvedMap,
         List<QuizAttemptResponse> recentAttempts
 ) {
+    public record DailyActivityDto(
+            String date,
+            int topicsMastered,
+            int practiceSolved,
+            int quizzesCompleted
+    ) {}
+
     public record SkillBreakdownDto(
             String skillSlug,
             String skillName,
