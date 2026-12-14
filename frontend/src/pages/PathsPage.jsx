@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Compass, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Compass, CheckCircle2, Plus } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
 
 export function PathsPage() {
-  const { db, selectPath } = useGraspvox();
+  const { db, togglePathEnrollment } = useGraspvox();
   const { careerPaths, skills, progress } = db;
   const skillMap = new Map(skills.map((s) => [s.id, s]));
+  const activeIds = Array.isArray(progress.activePathIds) ? progress.activePathIds : [];
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
@@ -18,8 +19,8 @@ export function PathsPage() {
           Career Paths
         </h1>
         <p className="text-sm sm:text-base text-[#526056] dark:text-[#96A59B] max-w-2xl leading-[1.65]">
-          Pick a track to open its chronological skill roadmap — ordered from beginner foundations
-          through advanced interview depth.
+          Explore any roadmap freely, or start one or more tracks in parallel to track their
+          progress on your dashboard.
         </p>
       </header>
 
@@ -37,20 +38,18 @@ export function PathsPage() {
             0
           );
           const pct = totalTopics ? Math.round((masteredTopics / totalTopics) * 100) : 0;
-          const isActive = progress.activePathId === path.id;
+          const isActive = activeIds.includes(path.id);
 
           return (
-            <Link
+            <div
               key={path.id}
-              to={`/paths/${path.id}`}
-              onClick={() => selectPath(path.id)}
-              className={`rounded-xl border p-6 bg-white dark:bg-[#131916] hover:border-[#15803D] transition-colors flex flex-col justify-between gap-5 group ${
+              className={`rounded-xl border p-6 bg-white dark:bg-[#131916] hover:border-[#15803D] transition-colors flex flex-col justify-between gap-5 ${
                 isActive
                   ? 'border-[#BBF7D0] dark:border-[#1E3A2B]'
                   : 'border-[#E4E9E5] dark:border-[#222C26]'
               }`}
             >
-              <div className="space-y-2.5">
+              <Link to={`/paths/${path.id}`} className="space-y-2.5 group block">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#526056] dark:text-[#96A59B]">
                     {pathSkills.length} Skills • {totalTopics} Topics
@@ -70,7 +69,7 @@ export function PathsPage() {
                 <p className="text-sm text-[#526056] dark:text-[#96A59B] leading-[1.65]">
                   {path.description}
                 </p>
-              </div>
+              </Link>
 
               <div className="space-y-3 pt-2 border-t border-[#E4E9E5] dark:border-[#222C26]">
                 <div className="space-y-1.5">
@@ -90,14 +89,39 @@ export function PathsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end text-xs font-semibold text-[#15803D] dark:text-[#34D399]">
-                  <span className="inline-flex items-center gap-1.5 group-hover:translate-x-0.5 transition-transform">
-                    Open Roadmap
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => togglePathEnrollment(path.id)}
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
+                        : 'bg-[#FAFBF9] dark:bg-[#0B0F0D] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399]'
+                    }`}
+                  >
+                    {isActive ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Active</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Start Track</span>
+                      </>
+                    )}
+                  </button>
+
+                  <Link
+                    to={`/paths/${path.id}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D] dark:text-[#34D399] hover:underline"
+                  >
+                    <span>Open Roadmap</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
+                  </Link>
                 </div>
               </div>
-            </Link>
+            </div>
           );
         })}
       </div>

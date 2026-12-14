@@ -16,8 +16,10 @@ export function ProfilePage() {
 
   if (!user) return null;
 
-  const activePath =
-    db.careerPaths.find((p) => p.id === db.progress.activePathId) || db.careerPaths[0];
+  const activeIds = Array.isArray(db.progress.activePathIds)
+    ? db.progress.activePathIds
+    : [];
+  const activePaths = db.careerPaths.filter((p) => activeIds.includes(p.id));
 
   const allTopics = db.skills.flatMap((s) => s.topics || []);
   const masteredCount = allTopics.filter((t) => t.mastered).length;
@@ -104,17 +106,19 @@ export function ProfilePage() {
             <div className="space-y-1 min-w-0">
               <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#526056] dark:text-[#96A59B]">
                 <Compass className="w-3.5 h-3.5" />
-                <span>Active Career Track</span>
+                <span>Active Career Tracks</span>
               </dt>
               <dd className="font-medium text-[#141A16] dark:text-[#E6ECE8] truncate">
-                {activePath?.name || 'Java Full Stack'}
+                {activePaths.length > 0
+                  ? activePaths.map((p) => p.name).join(' · ')
+                  : 'None selected yet'}
               </dd>
             </div>
             <Link
               to="/paths"
               className="text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline shrink-0"
             >
-              Switch track →
+              Manage tracks →
             </Link>
           </div>
         </dl>

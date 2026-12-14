@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { PanelLeftOpen } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { MobileBottomNav, MobileTopHeader } from './MobileNav.jsx';
 import { AuthModal } from '../ui/AuthModal.jsx';
@@ -30,7 +29,7 @@ export function AppShell() {
   const [sidebarMode, setSidebarMode] = useState(() => {
     try {
       const saved = localStorage.getItem(SIDEBAR_PREF_KEY);
-      if (saved === 'expanded' || saved === 'rail' || saved === 'hidden') return saved;
+      if (saved === 'expanded' || saved === 'rail') return saved;
     } catch {
       // Ignore storage error
     }
@@ -60,20 +59,6 @@ export function AppShell() {
 
       <div className="flex-1 flex flex-col min-w-0">
         <MobileTopHeader onOpenMenu={() => setMobileOpen(true)} />
-
-        {/* Subtle Floating Show-Sidebar Button on Desktop when Hidden */}
-        {sidebarMode === 'hidden' && (
-          <div className="hidden md:flex items-center px-6 pt-4">
-            <button
-              type="button"
-              onClick={() => setSidebarMode('expanded')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5" />
-              <span>Show Navigation</span>
-            </button>
-          </div>
-        )}
 
         <main className="flex-1 px-4 py-6 sm:px-8 sm:py-10 pb-24 md:pb-12 min-w-0">
           <Outlet />

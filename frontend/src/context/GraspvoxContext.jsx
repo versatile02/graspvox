@@ -154,12 +154,80 @@ export function GraspvoxProvider({ children }) {
     }));
   }, []);
 
+  const togglePathEnrollment = useCallback(
+    async (pathId) => {
+      let nextActiveId = pathId;
+      setDb((prev) => {
+        const current = Array.isArray(prev.progress.activePathIds)
+          ? prev.progress.activePathIds
+          : [];
+        const exists = current.includes(pathId);
+        const nextList = exists
+          ? current.filter((id) => id !== pathId)
+          : [...current, pathId];
+        nextActiveId = exists ? nextList[0] || null : pathId;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            activePathIds: nextList,
+            activePathId: nextActiveId,
+          },
+        };
+      });
+      if (user && nextActiveId) {
+        try {
+          await updateSelectedPath(nextActiveId);
+        } catch {
+          // Non-blocking sync
+        }
+      }
+    },
+    [user]
+  );
+
+  const ensurePathEnrolled = useCallback(
+    (prevProgress, skillId, explicitPathId = null) => {
+      const current = Array.isArray(prevProgress.activePathIds)
+        ? prevProgress.activePathIds
+        : [];
+      const candidateIds = explicitPathId
+        ? [explicitPathId]
+        : db.careerPaths
+            .filter((p) => (p.skillIds || []).includes(skillId))
+            .map((p) => p.id)
+            .slice(0, 1);
+      if (candidateIds.length === 0) return prevProgress;
+
+      const merged = [...current];
+      for (const pid of candidateIds) {
+        if (pid && !merged.includes(pid)) merged.push(pid);
+      }
+      return {
+        ...prevProgress,
+        activePathIds: merged,
+        activePathId: prevProgress.activePathId || merged[0] || null,
+      };
+    },
+    [db.careerPaths]
+  );
+
   const selectPath = useCallback(
     async (pathId) => {
-      setDb((prev) => ({
-        ...prev,
-        progress: { ...prev.progress, activePathId: pathId },
-      }));
+      setDb((prev) => {
+        const current = Array.isArray(prev.progress.activePathIds)
+          ? prev.progress.activePathIds
+          : [];
+        const merged = current.includes(pathId) ? current : [...current, pathId];
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            activePathId: pathId,
+            activePathIds: merged,
+          },
+        };
+      });
       if (user) {
         try {
           await updateSelectedPath(pathId);
@@ -251,10 +319,15 @@ export function GraspvoxProvider({ children }) {
             ? recordDailyActivity(prev.progress, { topicsMastered: 1 })
             : prev.progress;
 
+        const enrolledProgress =
+          targetValue && capturedSkill
+            ? ensurePathEnrolled(baseProgress, capturedSkill.id)
+            : baseProgress;
+
         const progress =
           capturedSkill && capturedTopic
             ? {
-                ...baseProgress,
+                ...enrolledProgress,
                 lastVisited: {
                   skillSlug: capturedSkill.id,
                   skillName: capturedSkill.name,
@@ -263,7 +336,7 @@ export function GraspvoxProvider({ children }) {
                   updatedAt: new Date().toISOString(),
                 },
               }
-            : baseProgress;
+            : enrolledProgress;
 
         return { ...prev, skills, progress };
       });
@@ -313,9 +386,12 @@ export function GraspvoxProvider({ children }) {
             }),
           };
         });
-        const progress = becameSolved
+        const baseProgress = becameSolved
           ? recordDailyActivity(prev.progress, { practiceSolved: 1 })
           : prev.progress;
+        const progress = nextVal
+          ? ensurePathEnrolled(baseProgress, skillId)
+          : baseProgress;
         return { ...prev, skills, progress };
       });
 
@@ -383,22 +459,25 @@ export function GraspvoxProvider({ children }) {
           totalQuestions: 0,
           bestScorePct: 0,
         };
-        const updatedProgress = recordDailyActivity(
-          {
-            ...prev.progress,
-            quizHistory: {
-              ...(prev.progress.quizHistory || {}),
-              [skillId]: {
-                attempts: (old.attempts || 0) + 1,
-                totalScore: (old.totalScore || 0) + score,
-                totalQuestions: (old.totalQuestions || 0) + total,
-                lastScorePct: pct,
-                bestScorePct: Math.max(old.bestScorePct || 0, pct),
-                lastAttemptAt: new Date().toISOString(),
+        const updatedProgress = ensurePathEnrolled(
+          recordDailyActivity(
+            {
+              ...prev.progress,
+              quizHistory: {
+                ...(prev.progress.quizHistory || {}),
+                [skillId]: {
+                  attempts: (old.attempts || 0) + 1,
+                  totalScore: (old.totalScore || 0) + score,
+                  totalQuestions: (old.totalQuestions || 0) + total,
+                  lastScorePct: pct,
+                  bestScorePct: Math.max(old.bestScorePct || 0, pct),
+                  lastAttemptAt: new Date().toISOString(),
+                },
               },
             },
-          },
-          { quizzesCompleted: 1 }
+            { quizzesCompleted: 1 }
+          ),
+          skillId
         );
         return { ...prev, progress: updatedProgress };
       });
@@ -450,6 +529,7 @@ export function GraspvoxProvider({ children }) {
       handleAuthenticated,
       handleLogout,
       selectPath,
+      togglePathEnrollment,
       trackLastVisited,
       handleSkillUpdated,
       handleCustomSkillCreated,
@@ -479,6 +559,7 @@ export function GraspvoxProvider({ children }) {
       handleAuthenticated,
       handleLogout,
       selectPath,
+      togglePathEnrollment,
       trackLastVisited,
       handleSkillUpdated,
       handleCustomSkillCreated,

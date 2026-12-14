@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -14,20 +15,16 @@ import {
 } from '../utils/storage.js';
 import { renderFormattedText } from '../utils/formatText.jsx';
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 export function DashboardPage() {
   const { db, user } = useGraspvox();
-
   const { careerPaths, skills, progress } = db;
-  const activePath =
-    careerPaths.find((p) => p.id === progress.activePathId) || careerPaths[0];
-  const pathSkillIds = activePath?.skillIds || [];
+
+  const activeIds = Array.isArray(progress.activePathIds) ? progress.activePathIds : [];
+  const activePaths = careerPaths.filter((p) => activeIds.includes(p.id));
+  const [selectedBreakdownId, setSelectedBreakdownId] = useState(null);
+
+  const focusedPath =
+    activePaths.find((p) => p.id === selectedBreakdownId) || activePaths[0] || null;
 
   const allPopulatedTopics = skills.flatMap((s) => s.topics || []);
   const overallMastered = allPopulatedTopics.filter((t) => t.mastered).length;
@@ -36,12 +33,21 @@ export function DashboardPage() {
     : 0;
 
   const skillMap = new Map(skills.map((s) => [s.id, s]));
-  const pathSkills = pathSkillIds.map((id) => skillMap.get(id)).filter(Boolean);
-  const pathTopics = pathSkills.flatMap((s) => s.topics || []);
-  const pathMastered = pathTopics.filter((t) => t.mastered).length;
-  const activePathPct = pathTopics.length
-    ? Math.round((pathMastered / pathTopics.length) * 100)
+
+  // Aggregate progress across all active parallel tracks
+  const activeSkillIdSet = new Set(activePaths.flatMap((p) => p.skillIds || []));
+  const activeTrackTopics = [...activeSkillIdSet]
+    .map((id) => skillMap.get(id))
+    .filter(Boolean)
+    .flatMap((s) => s.topics || []);
+  const activeTrackMastered = activeTrackTopics.filter((t) => t.mastered).length;
+  const activeTracksPct = activeTrackTopics.length
+    ? Math.round((activeTrackMastered / activeTrackTopics.length) * 100)
     : 0;
+
+  const focusedSkills = focusedPath
+    ? (focusedPath.skillIds || []).map((id) => skillMap.get(id)).filter(Boolean)
+    : [];
 
   const last7Days = getLast7DaysActivity(progress.activityLog);
   const todayStats = last7Days[last7Days.length - 1] || {
@@ -58,7 +64,6 @@ export function DashboardPage() {
   const topicsGoal = progress.dailyTarget?.topicsGoal ?? 3;
   const quizzesGoal = progress.dailyTarget?.quizzesGoal ?? 1;
 
-  // Logical Weak Areas: based strictly on tested performance (wrong quiz answers & low quiz scores)
   const missedQuestions = Array.isArray(progress.missedQuestions)
     ? progress.missedQuestions
     : [];
@@ -76,43 +81,18 @@ export function DashboardPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
-      {/* Clean Greeting Header */}
-      <header className="flex items-center justify-between gap-4">
-        <div className="space-y-1 min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#141A16] dark:text-[#E6ECE8] truncate">
-            {getGreeting()}, {user?.name || 'there'}
-          </h1>
-          <p className="text-sm text-[#526056] dark:text-[#96A59B]">
-            Your readiness, daily streak, and quiz focus areas for{' '}
-            <span className="font-medium text-[#141A16] dark:text-[#E6ECE8]">
-              {activePath?.name}
-            </span>
-            .
-          </p>
-        </div>
-
-        {user && (
-          <Link
-            to="/profile"
-            title="Open profile"
-            className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] hover:border-[#15803D] transition-colors"
-          >
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name}
-                className="w-6 h-6 rounded-full object-cover"
-              />
-            ) : (
-              <span className="w-6 h-6 rounded-full bg-[#ECFDF5] dark:bg-[#112419] text-[#15803D] dark:text-[#34D399] text-xs font-semibold flex items-center justify-center">
-                {user.name?.[0]?.toUpperCase() || 'U'}
-              </span>
-            )}
-            <span className="hidden sm:inline text-xs font-medium text-[#526056] dark:text-[#96A59B]">
-              Profile
-            </span>
-          </Link>
-        )}
+      {/* Clean Timeless Greeting */}
+      <header className="space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#141A16] dark:text-[#E6ECE8]">
+          Hi, {user?.name || 'there'}
+        </h1>
+        <p className="text-sm text-[#526056] dark:text-[#96A59B]">
+          {activePaths.length === 0
+            ? 'Pick a career path to start building structured interview readiness.'
+            : activePaths.length === 1
+              ? `Tracking your readiness, streak, and quiz focus areas for ${activePaths[0].name}.`
+              : `Tracking ${activePaths.length} active career tracks in parallel.`}
+        </p>
       </header>
 
       {/* Readiness & Streak Metrics */}
@@ -140,23 +120,45 @@ export function DashboardPage() {
 
         <div className="rounded-xl bg-white dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26] p-5">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#526056] dark:text-[#96A59B]">
-            <span>ACTIVE TRACK ({activePath?.name?.toUpperCase()})</span>
+            <span>
+              {activePaths.length <= 1
+                ? 'ACTIVE TRACK'
+                : `${activePaths.length} ACTIVE TRACKS`}
+            </span>
             <Compass className="w-4 h-4 text-[#15803D] dark:text-[#34D399]" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#141A16] dark:text-[#E6ECE8]">
-              {activePathPct}%
-            </span>
-            <span className="text-xs text-[#526056] dark:text-[#96A59B]">
-              {pathMastered}/{pathTopics.length} topics
-            </span>
-          </div>
-          <div className="mt-3 w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399] transition-all duration-300"
-              style={{ width: `${activePathPct}%` }}
-            />
-          </div>
+          {activePaths.length === 0 ? (
+            <div className="mt-2 space-y-2">
+              <p className="text-sm font-semibold text-[#141A16] dark:text-[#E6ECE8]">
+                None selected
+              </p>
+              <Link
+                to="/paths"
+                className="inline-block text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
+              >
+                Choose a track →
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-[#141A16] dark:text-[#E6ECE8]">
+                  {activeTracksPct}%
+                </span>
+                <span className="text-xs text-[#526056] dark:text-[#96A59B] truncate">
+                  {activePaths.length === 1
+                    ? activePaths[0].name
+                    : `${activeTrackMastered}/${activeTrackTopics.length} topics`}
+                </span>
+              </div>
+              <div className="mt-3 w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399] transition-all duration-300"
+                  style={{ width: `${activeTracksPct}%` }}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="rounded-xl bg-white dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26] p-5">
@@ -301,80 +303,126 @@ export function DashboardPage() {
         )}
       </section>
 
-      {/* Active Track Skill Breakdown */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
+      {/* Active Track(s) Skill Breakdown */}
+      {activePaths.length === 0 ? (
+        <section className="rounded-xl border border-dashed border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-8 text-center space-y-3">
           <h2 className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8]">
-            {activePath?.name} — Skill Breakdown
+            No active career tracks yet
           </h2>
-          <Link
-            to={`/paths/${activePath?.id}`}
-            className="text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline"
-          >
-            Open Full Roadmap →
-          </Link>
-        </div>
+          <p className="text-xs sm:text-sm text-[#526056] dark:text-[#96A59B] max-w-md mx-auto leading-[1.6]">
+            Select one or more tracks on Career Paths — or start mastering topics or taking a quiz
+            to activate a track automatically.
+          </p>
+          <div className="pt-1">
+            <Link
+              to="/paths"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-medium transition-colors"
+            >
+              <span>Browse Career Paths</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8]">
+                {focusedPath.name} — Skill Breakdown
+              </h2>
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {pathSkills.map((skill) => {
-            const topics = skill.topics || [];
-            const practice = skill.practice || [];
-            const doneTopics = topics.filter((t) => t.mastered).length;
-            const solvedPractice = practice.filter((p) => p.solved).length;
-            const pct = topics.length ? Math.round((doneTopics / topics.length) * 100) : 0;
-            const qStat = progress.quizHistory?.[skill.id];
-            const avgQuiz = qStat?.attempts
-              ? Math.round((qStat.totalScore / qStat.totalQuestions) * 100)
-              : null;
+            <Link
+              to={`/paths/${focusedPath.id}`}
+              className="text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline shrink-0"
+            >
+              Open Full Roadmap →
+            </Link>
+          </div>
 
-            return (
-              <Link
-                key={skill.id}
-                to={`/skills/${skill.id}?path=${activePath.id}`}
-                className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 hover:border-[#15803D] transition-colors group flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-semibold text-sm text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors truncate">
-                    {skill.name}
-                  </h3>
-                  <ArrowRight className="w-4 h-4 text-[#526056] group-hover:text-[#15803D] shrink-0" />
-                </div>
+          {activePaths.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {activePaths.map((p) => {
+                const selected = p.id === focusedPath.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedBreakdownId(p.id)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
+                        : 'bg-white dark:bg-[#131916] border-[#E4E9E5] dark:border-[#222C26] text-[#526056] dark:text-[#96A59B] hover:border-[#15803D]'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-[#526056] dark:text-[#96A59B]">
-                    <span>
-                      {doneTopics}/{topics.length} topics • {solvedPractice}/{practice.length} practice
-                    </span>
-                    <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
-                      {pct}%
-                    </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {focusedSkills.map((skill) => {
+              const topics = skill.topics || [];
+              const practice = skill.practice || [];
+              const doneTopics = topics.filter((t) => t.mastered).length;
+              const solvedPractice = practice.filter((p) => p.solved).length;
+              const pct = topics.length ? Math.round((doneTopics / topics.length) * 100) : 0;
+              const qStat = progress.quizHistory?.[skill.id];
+              const avgQuiz = qStat?.attempts
+                ? Math.round((qStat.totalScore / qStat.totalQuestions) * 100)
+                : null;
+
+              return (
+                <Link
+                  key={skill.id}
+                  to={`/skills/${skill.id}?path=${focusedPath.id}`}
+                  className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 hover:border-[#15803D] transition-colors group flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-sm text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors truncate">
+                      {skill.name}
+                    </h3>
+                    <ArrowRight className="w-4 h-4 text-[#526056] group-hover:text-[#15803D] shrink-0" />
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399]"
-                      style={{ width: `${pct}%` }}
-                    />
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-[#526056] dark:text-[#96A59B]">
+                      <span>
+                        {doneTopics}/{topics.length} topics • {solvedPractice}/{practice.length} practice
+                      </span>
+                      <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
+                        {pct}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[11px] text-[#526056] dark:text-[#96A59B]">
+                      Quiz Accuracy:{' '}
+                      <strong
+                        className={
+                          avgQuiz === null
+                            ? 'text-[#526056]/60'
+                            : avgQuiz >= 60
+                              ? 'text-[#15803D] dark:text-[#34D399]'
+                              : 'text-[#BE123C] dark:text-rose-400'
+                        }
+                      >
+                        {avgQuiz === null ? 'Not attempted' : `${avgQuiz}%`}
+                      </strong>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#526056] dark:text-[#96A59B]">
-                    Quiz Accuracy:{' '}
-                    <strong
-                      className={
-                        avgQuiz === null
-                          ? 'text-[#526056]/60'
-                          : avgQuiz >= 60
-                            ? 'text-[#15803D] dark:text-[#34D399]'
-                            : 'text-[#BE123C] dark:text-rose-400'
-                      }
-                    >
-                      {avgQuiz === null ? 'Not attempted' : `${avgQuiz}%`}
-                    </strong>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

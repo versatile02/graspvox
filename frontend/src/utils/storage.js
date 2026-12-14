@@ -149,7 +149,11 @@ export function applyServerDashboard(prevDb, dashboard) {
     skills,
     progress: {
       ...prevDb.progress,
-      activePathId: dashboard.selectedPath || prevDb.progress.activePathId,
+      activePathId:
+        prevDb.progress.activePathId ?? dashboard.selectedPath ?? null,
+      activePathIds: Array.isArray(prevDb.progress.activePathIds)
+        ? prevDb.progress.activePathIds
+        : [],
       streak: {
         ...prevDb.progress.streak,
         count: dashboard.currentStreak ?? prevDb.progress.streak?.count ?? 0,

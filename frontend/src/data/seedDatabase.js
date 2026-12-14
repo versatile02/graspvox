@@ -47,12 +47,14 @@ export function createInitialDatabase() {
     skills: (catalog.skills || []).map(normalizeSkill),
     progress: {
       activeMode: 'path',
-      activePathId: 'java-full-stack',
+      activePathId: null,
+      activePathIds: [],
       languageMode: 'en',
       dailyTarget: 3,
       streak: { count: 0, lastActiveDate: null },
       activityByDate: {},
-      quizHistory: [],
+      quizHistory: {},
+      missedQuestions: [],
     },
   };
 }

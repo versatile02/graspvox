@@ -1,20 +1,13 @@
-import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowRight, ChevronRight, CheckCircle2, Timer } from 'lucide-react';
+import { ArrowRight, ChevronRight, CheckCircle2, Plus } from 'lucide-react';
 import { useGraspvox } from '../context/GraspvoxContext.jsx';
 
 export function PathRoadmapPage() {
   const { pathId } = useParams();
-  const { db, selectPath } = useGraspvox();
+  const { db, togglePathEnrollment } = useGraspvox();
   const { careerPaths, skills, progress } = db;
 
   const path = careerPaths.find((p) => p.id === pathId);
-
-  useEffect(() => {
-    if (path && progress.activePathId !== path.id) {
-      selectPath(path.id);
-    }
-  }, [path, progress.activePathId, selectPath]);
 
   if (!path) {
     return (
@@ -31,6 +24,9 @@ export function PathRoadmapPage() {
       </div>
     );
   }
+
+  const activeIds = Array.isArray(progress.activePathIds) ? progress.activePathIds : [];
+  const isActive = activeIds.includes(path.id);
 
   const skillMap = new Map(skills.map((s) => [s.id, s]));
   const orderedSkills = (path.skillIds || [])
@@ -69,13 +65,27 @@ export function PathRoadmapPage() {
             </p>
           </div>
 
-          <Link
-            to="/simulator"
-            className="shrink-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-xs font-medium text-[#141A16] dark:text-[#E6ECE8] hover:border-[#15803D] transition-colors"
+          <button
+            type="button"
+            onClick={() => togglePathEnrollment(path.id)}
+            className={`shrink-0 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+              isActive
+                ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-[#112419] dark:border-[#1E3A2B] dark:text-[#34D399]'
+                : 'bg-[#15803D] border-[#15803D] text-white hover:bg-[#166534]'
+            }`}
           >
-            <Timer className="w-3.5 h-3.5 text-[#15803D] dark:text-[#34D399]" />
-            <span>30-Min Mock Simulator</span>
-          </Link>
+            {isActive ? (
+              <>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Active Track</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                <span>Start This Track</span>
+              </>
+            )}
+          </button>
         </div>
 
         <div className="space-y-2">

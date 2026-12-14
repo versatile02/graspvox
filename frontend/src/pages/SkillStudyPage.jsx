@@ -7,12 +7,15 @@ import {
 } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpDown,
   BookOpen,
+  CheckCircle2,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
   Filter,
+  List,
   Mic,
   Search,
   SlidersHorizontal,
@@ -23,6 +26,7 @@ import { TopicCard } from '../components/study/TopicCard.jsx';
 import { TopicPicker } from '../components/study/TopicPicker.jsx';
 import { PracticePanel } from '../components/study/PracticePanel.jsx';
 import { QuizEngine } from '../components/study/QuizEngine.jsx';
+import { renderFormattedText } from '../utils/formatText.jsx';
 
 const TABS = [
   { id: 'understand', label: '1. Understand', icon: BookOpen },
@@ -80,7 +84,7 @@ export function SkillStudyPage() {
   const [roundFilter, setRoundFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortBy, setSortBy] = useState('chronological');
-  const [viewMode, setViewMode] = useState('focus'); // 'focus' | 'all'
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'focus' | 'all'
   const [focusedIndex, setFocusedIndex] = useState(0);
 
   // Reset filters when navigating between skills
@@ -95,6 +99,7 @@ export function SkillStudyPage() {
     setRoundFilter('All');
     setStatusFilter('All');
     setSortBy('chronological');
+    setViewMode(location.hash ? 'focus' : 'list');
     setFocusedIndex(0);
   }, [skillSlug]);
 
@@ -165,13 +170,14 @@ export function SkillStudyPage() {
     isWeakSkill,
   ]);
 
-  // Sync deep-linked hash (#topic-id) into focus index or scroll
+  // Sync deep-linked hash (#topic-id) into focus index
   useEffect(() => {
     const hashId = location.hash ? location.hash.slice(1) : '';
     if (!hashId || filteredTopics.length === 0) return;
     const idx = filteredTopics.findIndex((t) => t.id === hashId);
     if (idx >= 0) {
       setFocusedIndex(idx);
+      setViewMode('focus');
       setTimeout(() => {
         const el = document.getElementById(hashId);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -368,6 +374,17 @@ export function SkillStudyPage() {
             <div className="inline-flex p-0.5 rounded-lg bg-[#F3F6F4] dark:bg-[#131916] border border-[#E4E9E5] dark:border-[#222C26]">
               <button
                 type="button"
+                onClick={() => setViewMode('list')}
+                className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-white dark:bg-[#1B241F] text-[#15803D] dark:text-[#34D399]'
+                    : 'text-[#526056] dark:text-[#96A59B]'
+                }`}
+              >
+                Topics ({filteredTopics.length})
+              </button>
+              <button
+                type="button"
                 onClick={() => setViewMode('focus')}
                 className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   viewMode === 'focus'
@@ -375,7 +392,7 @@ export function SkillStudyPage() {
                     : 'text-[#526056] dark:text-[#96A59B]'
                 }`}
               >
-                One at a Time
+                Focused
               </button>
               <button
                 type="button"
@@ -386,7 +403,7 @@ export function SkillStudyPage() {
                     : 'text-[#526056] dark:text-[#96A59B]'
                 }`}
               >
-                All ({filteredTopics.length})
+                Expand All
               </button>
             </div>
           </div>
@@ -510,39 +527,110 @@ export function SkillStudyPage() {
                 Reset filters
               </button>
             </div>
+          ) : viewMode === 'list' ? (
+            <div className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] divide-y divide-[#E4E9E5]/70 dark:divide-[#222C26] overflow-hidden">
+              {filteredTopics.map((topic, idx) => {
+                const priority = topic.priority || topic.tag || 'Must-Know';
+                const priorityCls =
+                  priority === 'Must-Know'
+                    ? 'text-[#BE123C] dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900'
+                    : priority === 'High-Frequency' || priority === 'Frequently Asked'
+                      ? 'text-[#B45309] dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900'
+                      : 'text-[#526056] dark:text-[#96A59B] bg-[#F3F6F4] dark:bg-[#1B241F] border-[#E4E9E5] dark:border-[#222C26]';
+
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => {
+                      setFocusedIndex(idx);
+                      setViewMode('focus');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full text-left px-4 sm:px-5 py-4 hover:bg-[#FAFBF9] dark:hover:bg-[#0B0F0D] transition-colors flex items-center justify-between gap-3 group cursor-pointer"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div className="pt-0.5 shrink-0">
+                        {topic.mastered ? (
+                          <CheckCircle2 className="w-5 h-5 text-[#15803D] dark:text-[#34D399]" />
+                        ) : (
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-mono font-semibold bg-[#F3F6F4] dark:bg-[#1B241F] text-[#526056] dark:text-[#96A59B] border border-[#E4E9E5] dark:border-[#222C26]">
+                            {String(topic.orderIndex || idx + 1).padStart(2, '0')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 space-y-1.5">
+                        <h3 className="text-sm sm:text-[15px] font-semibold text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors leading-snug">
+                          {renderFormattedText(topic.title)}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className={`px-2 py-0.5 rounded border font-medium ${priorityCls}`}>
+                            {priority}
+                          </span>
+                          {topic.difficulty && (
+                            <span className="px-2 py-0.5 rounded border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#526056] dark:text-[#96A59B]">
+                              {topic.difficulty}
+                            </span>
+                          )}
+                          {topic.roundType && (
+                            <span className="px-2 py-0.5 rounded border border-[#E4E9E5] dark:border-[#222C26] bg-[#FAFBF9] dark:bg-[#0B0F0D] text-[#15803D] dark:text-[#34D399]">
+                              {topic.roundType}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ArrowRight className="w-4 h-4 text-[#526056] group-hover:text-[#15803D] group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
           ) : viewMode === 'focus' && currentFocusedTopic ? (
             <div className="space-y-4">
-              {/* Compact Topic Stepper */}
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] px-2.5 sm:px-4 py-2.5">
+              {/* Compact Topic Stepper with Back-to-Topics + Dropdown */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] px-2.5 sm:px-4 py-2.5">
                 <button
                   type="button"
-                  disabled={safeIndex === 0}
-                  onClick={() => setFocusedIndex((i) => Math.max(0, i - 1))}
-                  aria-label="Previous topic"
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
+                  onClick={() => setViewMode('list')}
+                  className="min-h-[36px] self-start sm:self-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:bg-[#FAFBF9] dark:hover:bg-[#0B0F0D] hover:text-[#15803D] dark:hover:text-[#34D399] transition-colors cursor-pointer shrink-0"
                 >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">Previous</span>
+                  <List className="w-3.5 h-3.5" />
+                  <span>All Topics</span>
                 </button>
 
-                <TopicPicker
-                  topics={filteredTopics}
-                  currentIndex={safeIndex}
-                  onSelect={(idx) => setFocusedIndex(idx)}
-                />
+                <div className="flex items-center justify-between sm:justify-end gap-2 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    disabled={safeIndex === 0}
+                    onClick={() => setFocusedIndex((i) => Math.max(0, i - 1))}
+                    aria-label="Previous topic"
+                    className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#141A16] dark:hover:text-[#E6ECE8] disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="hidden sm:inline">Previous</span>
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={safeIndex >= filteredTopics.length - 1}
-                  onClick={() =>
-                    setFocusedIndex((i) => Math.min(filteredTopics.length - 1, i + 1))
-                  }
-                  aria-label="Next topic"
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
-                >
-                  <span className="hidden sm:inline">Next</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                  <TopicPicker
+                    topics={filteredTopics}
+                    currentIndex={safeIndex}
+                    onSelect={(idx) => setFocusedIndex(idx)}
+                  />
+
+                  <button
+                    type="button"
+                    disabled={safeIndex >= filteredTopics.length - 1}
+                    onClick={() =>
+                      setFocusedIndex((i) => Math.min(filteredTopics.length - 1, i + 1))
+                    }
+                    aria-label="Next topic"
+                    className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-lg text-xs font-medium text-[#15803D] dark:text-[#34D399] hover:underline disabled:opacity-35 cursor-pointer disabled:cursor-default shrink-0"
+                  >
+                    <span className="hidden sm:inline">Next</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <TopicCard
