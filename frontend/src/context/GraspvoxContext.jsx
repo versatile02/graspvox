@@ -275,12 +275,35 @@ export function GraspvoxProvider({ children }) {
   const handleCustomSkillCreated = useCallback((newSkill) => {
     setDb((prev) => {
       const exists = prev.skills.some((s) => s.id === newSkill.id);
+      const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
+        ? prev.progress.hiddenCustomSkillIds
+        : [];
       return {
         ...prev,
         skills: exists
           ? prev.skills.map((s) => (s.id === newSkill.id ? newSkill : s))
           : [...prev.skills, newSkill],
-        progress: { ...prev.progress, activeMode: 'custom' },
+        progress: {
+          ...prev.progress,
+          activeMode: 'custom',
+          hiddenCustomSkillIds: prevHidden.filter((id) => id !== newSkill.id),
+        },
+      };
+    });
+  }, []);
+
+  const removeCustomSkillFromLearning = useCallback((skillId) => {
+    setDb((prev) => {
+      const prevHidden = Array.isArray(prev.progress.hiddenCustomSkillIds)
+        ? prev.progress.hiddenCustomSkillIds
+        : [];
+      if (prevHidden.includes(skillId)) return prev;
+      return {
+        ...prev,
+        progress: {
+          ...prev.progress,
+          hiddenCustomSkillIds: [...prevHidden, skillId],
+        },
       };
     });
   }, []);
@@ -533,6 +556,7 @@ export function GraspvoxProvider({ children }) {
       trackLastVisited,
       handleSkillUpdated,
       handleCustomSkillCreated,
+      removeCustomSkillFromLearning,
       toggleMastered,
       togglePracticeSolved,
       recordQuizAnswer,
@@ -563,6 +587,7 @@ export function GraspvoxProvider({ children }) {
       trackLastVisited,
       handleSkillUpdated,
       handleCustomSkillCreated,
+      removeCustomSkillFromLearning,
       toggleMastered,
       togglePracticeSolved,
       recordQuizAnswer,

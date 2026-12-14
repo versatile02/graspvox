@@ -1,7 +1,14 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export function ConfirmRemoveTrackModal({ path, onCancel, onConfirm }) {
+export function ConfirmRemoveTrackModal({
+  path,
+  title,
+  description,
+  confirmLabel = 'Remove Track',
+  onCancel,
+  onConfirm,
+}) {
   useEffect(() => {
     if (!path) return;
     const onKeyDown = (e) => {
@@ -31,11 +38,11 @@ export function ConfirmRemoveTrackModal({ path, onCancel, onConfirm }) {
               id="remove-track-title"
               className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8]"
             >
-              Remove {path.name}?
+              {title || `Remove ${path.name}?`}
             </h2>
             <p className="text-sm text-[#526056] dark:text-[#96A59B] leading-relaxed">
-              Are you sure you want to stop tracking this career path? Your mastered topics and
-              quiz progress will still be saved.
+              {description ||
+                'Are you sure you want to stop tracking this career path? Your mastered topics and quiz progress will still be saved.'}
             </p>
           </div>
           <button
@@ -61,7 +68,7 @@ export function ConfirmRemoveTrackModal({ path, onCancel, onConfirm }) {
             onClick={onConfirm}
             className="min-h-[40px] px-4 py-2 rounded-lg bg-[#BE123C] hover:bg-rose-700 text-white text-xs font-medium transition-colors cursor-pointer"
           >
-            Remove Track
+            {confirmLabel}
           </button>
         </div>
       </div>

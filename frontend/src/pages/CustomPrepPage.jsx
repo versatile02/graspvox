@@ -47,7 +47,8 @@ export function CustomPrepPage() {
       (s) => s.name.toLowerCase() === clean.toLowerCase() && (s.topics || []).length > 0
     );
     if (existing) {
-      setToastMsg(`"${existing.name}" is already in your workspace.`);
+      handleCustomSkillCreated(existing);
+      setToastMsg(`"${existing.name}" is ready in your workspace.`);
       navigate(`/skills/${existing.id}`);
       return;
     }

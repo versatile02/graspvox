@@ -13,14 +13,18 @@ import { useGraspvox } from '../context/GraspvoxContext.jsx';
 import { ConfirmRemoveTrackModal } from '../components/ui/ConfirmRemoveTrackModal.jsx';
 
 export function MyLearningPage() {
-  const { db, togglePathEnrollment } = useGraspvox();
+  const { db, togglePathEnrollment, removeCustomSkillFromLearning, setToastMsg } = useGraspvox();
   const { careerPaths, skills, progress } = db;
   const [confirmRemovePath, setConfirmRemovePath] = useState(null);
+  const [confirmRemoveSkill, setConfirmRemoveSkill] = useState(null);
 
   const skillMap = new Map(skills.map((s) => [s.id, s]));
   const activeIds = Array.isArray(progress.activePathIds) ? progress.activePathIds : [];
   const activePaths = careerPaths.filter((p) => activeIds.includes(p.id));
-  const customSkills = skills.filter((s) => s.isCustom);
+  const hiddenCustomIds = Array.isArray(progress.hiddenCustomSkillIds)
+    ? progress.hiddenCustomSkillIds
+    : [];
+  const customSkills = skills.filter((s) => s.isCustom && !hiddenCustomIds.includes(s.id));
 
   const lastVisited = progress?.lastVisited;
   const resumeSkill = lastVisited?.skillSlug ? skillMap.get(lastVisited.skillSlug) : null;
@@ -276,10 +280,9 @@ export function MyLearningPage() {
               const qStat = progress.quizHistory?.[skill.id];
 
               return (
-                <Link
+                <div
                   key={skill.id}
-                  to={`/skills/${skill.id}`}
-                  className="group rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 flex flex-col justify-between gap-4 hover:border-[#15803D] transition-colors"
+                  className="rounded-xl border border-[#E4E9E5] dark:border-[#222C26] bg-white dark:bg-[#131916] p-5 flex flex-col justify-between gap-4 hover:border-[#15803D] transition-colors"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -293,32 +296,50 @@ export function MyLearningPage() {
                       )}
                     </div>
 
-                    <h3 className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors">
-                      {skill.name}
-                    </h3>
+                    <Link to={`/skills/${skill.id}`} className="block group">
+                      <h3 className="text-base font-semibold text-[#141A16] dark:text-[#E6ECE8] group-hover:text-[#15803D] dark:group-hover:text-[#34D399] transition-colors">
+                        {skill.name}
+                      </h3>
+                    </Link>
                   </div>
 
-                  <div className="space-y-2 pt-2 border-t border-[#E4E9E5] dark:border-[#222C26]">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#526056] dark:text-[#96A59B]">
-                        {mastered}/{topics.length} mastered
-                      </span>
-                      <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
-                        {pct}%
-                      </span>
+                  <div className="space-y-3 pt-2 border-t border-[#E4E9E5] dark:border-[#222C26]">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#526056] dark:text-[#96A59B]">
+                          {mastered}/{topics.length} mastered
+                        </span>
+                        <span className="font-semibold text-[#15803D] dark:text-[#34D399]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399] transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#F3F6F4] dark:bg-[#1B241F] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#15803D] dark:bg-[#34D399] transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="pt-1 flex items-center justify-end text-xs font-semibold text-[#15803D] dark:text-[#34D399]">
-                      <span>Study Module</span>
-                      <ArrowRight className="w-3.5 h-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveSkill(skill)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium text-[#526056] dark:text-[#96A59B] hover:text-[#BE123C] dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      >
+                        Remove
+                      </button>
+
+                      <Link
+                        to={`/skills/${skill.id}`}
+                        className="min-h-[38px] inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] dark:text-[#34D399] hover:underline"
+                      >
+                        <span>Study Module</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
                     </div>
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
@@ -331,6 +352,20 @@ export function MyLearningPage() {
         onConfirm={() => {
           togglePathEnrollment(confirmRemovePath.id);
           setConfirmRemovePath(null);
+        }}
+      />
+
+      <ConfirmRemoveTrackModal
+        path={confirmRemoveSkill}
+        title={confirmRemoveSkill ? `Remove ${confirmRemoveSkill.name}?` : ''}
+        description="This removes the module from your My Learning shelf while keeping your saved progress and the shared cache intact. You can bring it back anytime from Custom AI Prep."
+        confirmLabel="Remove Module"
+        onCancel={() => setConfirmRemoveSkill(null)}
+        onConfirm={() => {
+          const name = confirmRemoveSkill.name;
+          removeCustomSkillFromLearning(confirmRemoveSkill.id);
+          setConfirmRemoveSkill(null);
+          setToastMsg(`Removed "${name}" from My Learning.`);
         }}
       />
     </div>
