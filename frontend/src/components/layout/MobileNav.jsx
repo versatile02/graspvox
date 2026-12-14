@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
 import UserMenuBar from './UserMenuBar.jsx';
+import { isNavItemActive } from './Sidebar.jsx';
+import { useGraspvox } from '../../context/GraspvoxContext.jsx';
 
 const BOTTOM_NAV = [
   { to: '/my-learning', label: 'Learning', icon: BookMarked },
@@ -46,14 +48,10 @@ export function MobileTopHeader({ onOpenMenu }) {
 
 export function MobileBottomNav() {
   const location = useLocation();
+  const { db } = useGraspvox();
 
-  const checkActive = (item) => {
-    if (item.end) return location.pathname === '/';
-    if (item.matchPrefix) {
-      return item.matchPrefix.some((p) => location.pathname.startsWith(p));
-    }
-    return location.pathname.startsWith(item.to);
-  };
+  const checkActive = (item) =>
+    isNavItemActive(item, location.pathname, db.skills);
 
   return (
     <nav

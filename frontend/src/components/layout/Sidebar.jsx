@@ -10,6 +10,23 @@ import {
   X,
 } from 'lucide-react';
 import { GraspvoxLogo } from '../ui/GraspvoxLogo.jsx';
+import { useGraspvox } from '../../context/GraspvoxContext.jsx';
+
+export function isNavItemActive(item, pathname, skills = []) {
+  if (item.end) return pathname === '/';
+  if (pathname.startsWith('/skills/')) {
+    const slug = pathname.slice('/skills/'.length).split('/')[0];
+    const skill = skills.find((s) => s.id === slug);
+    if (skill?.isCustom) {
+      return item.to === '/custom-prep';
+    }
+    return item.to === '/paths';
+  }
+  if (item.matchPrefix) {
+    return item.matchPrefix.some((p) => pathname.startsWith(p));
+  }
+  return pathname.startsWith(item.to);
+}
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -27,16 +44,12 @@ export function Sidebar({
   onCloseMobile,
 }) {
   const location = useLocation();
+  const { db } = useGraspvox();
 
   const isRail = sidebarMode === 'rail';
 
-  const checkActive = (item) => {
-    if (item.end) return location.pathname === '/';
-    if (item.matchPrefix) {
-      return item.matchPrefix.some((p) => location.pathname.startsWith(p));
-    }
-    return location.pathname.startsWith(item.to);
-  };
+  const checkActive = (item) =>
+    isNavItemActive(item, location.pathname, db.skills);
 
   const renderSidebarBody = (mobile = false) => {
     const rail = !mobile && isRail;
